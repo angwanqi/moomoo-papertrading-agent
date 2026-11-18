@@ -1,0 +1,18 @@
+# Created by setup.py: account-specific resource ids
+ids.json
+
+# Secrets
+.env
+*.env
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local outputs
+*.html
+!skills/**/*.html
+.DS_Store
