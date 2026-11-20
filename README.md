@@ -60,7 +60,83 @@ Cron expressions use New York time, so they stay correct whatever your clock doe
 26 Nov (Thanksgiving): the market is closed. Runs start, see a closed market and stop.
 27 Nov (half day, last session): no new entries, and the book is flattened at 12:40 New York time.
 
-## Dashboard and improvement loop
+## Wan's Assets dashboard
+
+A read-only web dashboard for the paper account. It shows what the desk reported and has no
+trading controls. The hosted copy runs as a private Qoder Site; the same page runs locally.
+
+![Portfolio overview](docs/dashboard/overview-light.png)
+
+### Walkthrough
+
+| View | What it shows |
+|---|---|
+| 1. Portfolio overview | Equity against the $100,000 paper start, total return, positions P&L, cash, the equity history and open positions |
+| 2. Order records | Orders found in the agent logs, with side, status, fill and the agent's note. This is a sample, not the full broker history |
+| 3. Agent desk | How the agents hand work to each other, counted from the run logs, plus a card for each agent |
+| 4. Decision feed | Every recorded idea, skip, veto, order and review, newest first, filtered by type, agent or source |
+| 5. Run logs | Each cloud run with its summary, errors, credits and tool calls |
+| 6. Schedules | The deployments that start the runs and when they next fire |
+
+**Order records**
+
+![Order records](docs/dashboard/orders.png)
+
+**Agent desk.** Thicker lines mean more shared runs. Selecting an agent jumps to its card.
+
+![Agent desk](docs/dashboard/agents.png)
+
+**Decision feed**
+
+![Decision feed](docs/dashboard/decisions.png)
+
+**Run logs**
+
+![Run logs](docs/dashboard/runs.png)
+
+**Schedules**
+
+![Schedules](docs/dashboard/schedules.png)
+
+**Dark theme and phone layout.** The toggle at the top right switches theme; the sidebar becomes
+a tab strip on narrow screens.
+
+| Dark | Phone |
+|---|---|
+| ![Dark theme](docs/dashboard/overview-dark.png) | <img src="docs/dashboard/mobile.png" alt="Phone layout" width="260"> |
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `1` to `6` | Switch view |
+| `U` | Refresh data |
+| `/` | Jump to the search field of the current view |
+| `R` | Start or stop the Duck rain |
+| `Q` | Start or stop the Duck parade |
+| `Esc` | Stop the Ducks and close dialogs |
+
+The Duck in the sidebar gives a one-line comment on the desk when you select it.
+
+![Duck rain](docs/dashboard/duck-rain.png)
+
+### Run it locally
+
+```bash
+node tools/dashboard.mjs              # http://127.0.0.1:8766
+node tools/dashboard.mjs --port 9000  # another port
+node --test tests/test_dashboard.mjs  # backend tests
+```
+
+It needs `QODER_PAT` in `.env` and the desk's `ids.json`. It makes read-only calls to Qoder
+Cloud Agents, starts no cloud runs and serves only the dashboard's own files. Broker values
+are as of the desk's last cloud run, not live quotes.
+
+`node tools/dashboard.mjs --build` writes the snapshot and copies the page into `dist/` for
+publishing to the Qoder Site; add `--offline` to build from the saved local mirror instead of
+a fresh read. The page is in `web/` and the hosted backend in `functions/`.
+
+## Local report and improvement loop
 
 Three local tools read the cloud desk. They need `QODER_PAT` in `.env`, make read-only calls and
 start no cloud runs. Everything they download goes to `data/`, which git ignores.
