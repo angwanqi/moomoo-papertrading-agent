@@ -1,1 +1,1 @@
-Google Cloud Run service that bridges a Telegram chat with a Qoder concierge agent, forwarding messages and streaming replies via webhooks and Firestore-backed state.
+Module scope is empty — the relay/ directory was deleted and its Telegram-to-Qoder Flask relay service no longer exists in this repository.

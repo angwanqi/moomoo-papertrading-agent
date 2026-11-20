@@ -1,1 +1,1 @@
-Flask 3 + gunicorn WSGI server running on Google Cloud Run, with `google-cloud-firestore` for durable state and `requests` for HTTP calls to Telegram Bot API and Qoder Cloud Agents REST API.
+N/A — module deleted.

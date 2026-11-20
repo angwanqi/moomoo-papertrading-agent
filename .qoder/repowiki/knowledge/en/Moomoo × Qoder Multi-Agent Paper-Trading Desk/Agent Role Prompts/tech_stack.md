@@ -1,0 +1,1 @@
+Pure Markdown instruction documents with embedded references to Moomoo MCP tools (`sim_trade_*` for paper trading only) and Python desk utilities (`risk_gate.py`, `journal.py`, `session.py`, `notify.py`).

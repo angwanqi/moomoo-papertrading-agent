@@ -7,9 +7,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: skills
-      reason: "Prompts define agent behaviors that invoke skill CLIs by exact filename: risk_gate.py, journal.py, session.py, notify.py under skills/."
-    - path: relay_service
-      reason: The relay's /telegram route posts user.message events into a Qoder concierge session whose role is defined in prompts/concierge.md.
+      reason: Prompts define agent responsibilities (session, risk-gate, journal) that CLI scripts in skills/ implement at runtime.
 kk_module_id: 3ef41157-fad2-406d-97af-3397db38e892
 kk_ordinal: 2
 kk_cards:
@@ -21,4 +19,7 @@ kk_cards:
         title: Agent Role Prompts
     overview:
         id: 9cfc25ec-5cf4-4d07-82ea-65679524934f
+        title: Agent Role Prompts
+    tech_stack:
+        id: eac7b56a-2357-487c-b602-675f56233cb7
         title: Agent Role Prompts

@@ -1,1 +1,1 @@
-Deployed via `gcloud run deploy qoder-telegram-relay --source .` with env vars and secrets injected from Secret Manager; requires Firestore database in `asia-southeast1`, plus registered webhooks with Telegram (`setWebhook`) and Qoder (`api.qoder.com/api/v1/forward/webhook/endpoints`). Offline smoke test runs with `python3 test_relay.py` using fakes.
+N/A — module deleted; the former `gcloud run deploy qoder-telegram-relay --source .` and `python3 test_relay.py` smoke test are no longer applicable.

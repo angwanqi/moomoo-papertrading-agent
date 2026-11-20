@@ -5,13 +5,15 @@
 - [README.md](file://README.md)
 - [STRATEGY.md](file://STRATEGY.md)
 - [setup.py](file://setup.py)
-- [relay/README.md](file://relay/README.md)
-- [relay/main.py](file://relay/main.py)
-- [relay/Dockerfile](file://relay/Dockerfile)
-- [relay/test_relay.py](file://relay/test_relay.py)
+- [functions/desk.mjs](file://functions/desk.mjs)
+- [functions/cloud-agents.mjs](file://functions/cloud-agents.mjs)
+- [functions/handler.mjs](file://functions/handler.mjs)
+- [functions/auth.mjs](file://functions/auth.mjs)
+- [web/index.html](file://web/index.html)
+- [web/dashboard.js](file://web/dashboard.js)
+- [tools/desk_report.py](file://tools/desk_report.py)
 - [skills/market-calendar/SKILL.md](file://skills/market-calendar/SKILL.md)
 - [skills/risk-gate/SKILL.md](file://skills/risk-gate/SKILL.md)
-- [skills/telegram-notify/SKILL.md](file://skills/telegram-notify/SKILL.md)
 - [skills/trade-journal/SKILL.md](file://skills/trade-journal/SKILL.md)
 - [config/risk_limits.json](file://config/risk_limits.json)
 - [skills/risk-gate/risk_limits.json](file://skills/risk-gate/risk_limits.json)
@@ -21,8 +23,6 @@
 - [prompts/momentum-scout.md](file://prompts/momentum-scout.md)
 - [prompts/reviewer.md](file://prompts/reviewer.md)
 - [prompts/trader.md](file://prompts/trader.md)
-- [prompts/concierge.md](file://prompts/concierge.md)
-- [tests/test_scripts.py](file://tests/test_scripts.py)
 </cite>
 
 ## Table of Contents
@@ -38,16 +38,16 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the multi-agent paper-trading desk built for the Moomoo x Qoder AI Trading Agent Challenge. The system combines six agents, four reusable skills, scheduled cloud deployments, and a deterministic risk gate. Its main purpose is to propose trade ideas, challenge them through an advisor, size and approve orders deterministically, execute only approved trades, audit fills, and expose human controls through Telegram.
+This document explains the multi-agent paper-trading desk built for the Moomoo x Qoder AI Trading Agent Challenge. The system combines six agents, four reusable skills, scheduled cloud deployments, deterministic risk controls, and a read-only dashboard backed by Qoder Cloud Agents. Its main purpose is to propose trade ideas, challenge them through an advisor, size and approve orders deterministically, execute only approved trades, audit fills, and expose owner controls through human commands.
 
 The design follows several well-known patterns:
 - **Coordinator pattern**: `desk-lead` orchestrates scouts, the advisor, and the trader.
 - **Pipeline pattern**: market data flows from scout agents into the advisor challenge and then into risk-gate validation before reaching the trader.
 - **Guard pattern**: the `risk-gate` skill enforces position sizing, exposure limits, daily-loss halt, drawdown response, and kill switch in code rather than through model reasoning.
 - **Observer pattern**: the reviewer observes portfolio state and journal data to reconcile, measure performance, and publish lessons and dashboards.
-- **Command pattern**: Telegram commands such as `/pause`, `/resume`, `/kill`, `/flatten`, and `/close` are mapped to discrete operations on the risk gate and position state.
+- **Command pattern**: owner commands such as `/pause`, `/resume`, `/kill`, `/flatten`, and `/close` are mapped to discrete operations on the risk gate and position state.
 
-The system separates duties so that scouts propose trades, the risk gate sizes and approves them, the trader executes only approved orders, the reviewer audits fills, and the concierge provides owner-controlled human interventions.
+The system separates duties so that scouts propose trades, the risk gate sizes and approves them, the trader executes only approved orders, the reviewer audits fills, and the concierge provides owner-controlled human interventions. The operational interface has moved from a standalone Telegram relay to a Qoder Sites-backed static dashboard that reads a read-only projection of the desk from Qoder Cloud Agents.
 
 **Section sources**
 - [README.md:1-163](file://README.md#L1-L163)
@@ -59,42 +59,48 @@ The repository is organized by role and capability rather than by programming la
 | Area | Responsibility |
 |---|---|
 | `prompts/` | Per-agent system prompts defining roles, procedures, constraints, and separation of duties |
-| `skills/` | Reusable Python scripts packaged as skills: market calendar, risk gate, Telegram notifications, trade journal |
+| `skills/` | Reusable Python scripts packaged as skills: market calendar, risk gate, trade journal; Telegram notification remains available as a skill but is no longer the primary deployment target |
 | `config/risk_limits.json` | Human-editable copy of the strategy’s hard numerical limits |
 | `setup.py` | Infrastructure script that creates environments, memory stores, skills, agents, deployments, permission policies, vaults, and sessions |
-| `relay/` | Google Cloud Run service relaying Telegram messages to the Qoder concierge session and forwarding agent replies back |
-| `tests/test_scripts.py` | Offline tests validating the deterministic risk gate, journal, market calendar, and notification behavior |
+| `functions/` | Qoder Sites backend serving a read-only desk snapshot through a gateway-validated HTTP API |
+| `web/` | Static dashboard pages consuming the desk service and rendering recorded broker state, agent runs, decisions, and schedules |
+| `tools/` | Local reporting and mirroring utilities for offline analysis |
+| `tests/` | Offline tests validating the deterministic risk gate, journal, market calendar, and related scripts |
 
 ```mermaid
 graph TB
     A["Agent Prompts<br/>desk-lead, scouts, trader, reviewer, concierge"] --> B["Qoder Cloud Agents"]
-    C["Skills<br/>market-calendar, risk-gate, telegram-notify, trade-journal"] --> B
+    C["Skills<br/>market-calendar, risk-gate, trade-journal"] --> B
     D["Moomoo MCP Server"] --> E["Broker Tools"]
-    F["Telegram Relay<br/>Cloud Run"] --> G["Concierge Session"]
-    H["Google Cloud Firestore"] --> F
-    I["Qoder Memory Store"] --> J["Desk State<br/>risk state, positions, journal, reviews"]
-    K["Risk Limits<br/>JSON configuration"] --> L["Risk Gate Script"]
+    F["Qoder Sites<br/>Static Web Frontend"] --> G["Desk Service<br/>functions/handler.mjs"]
+    H["Qoder Gateway Context<br/>functions/auth.mjs"] --> G
+    I["Desk Projection<br/>functions/desk.mjs"] --> J["Qoder Cloud Agents API"]
+    K["Memory Store<br/>Journal Decisions + Equity"] --> I
+    L["Cloud Agents Client<br/>functions/cloud-agents.mjs"] --> J
+    M["Risk Limits<br/>JSON configuration"] --> N["Risk Gate Script"]
 
     B --> E
-    B --> I
-    F --> G
-    F --> H
-    L --> K
+    B --> K
+    G --> I
+    I --> L
+    N --> M
 ```
 
 **Diagram sources**
-- [setup.py:68-115](file://setup.py#L68-L115)
-- [setup.py:117-200](file://setup.py#L117-L200)
-- [relay/main.py:1-60](file://relay/main.py#L1-L60)
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [functions/auth.mjs:1-42](file://functions/auth.mjs#L1-L42)
+- [functions/desk.mjs:1-252](file://functions/desk.mjs#L1-L252)
+- [functions/cloud-agents.mjs:1-270](file://functions/cloud-agents.mjs#L1-L270)
+- [setup.py:68-200](file://setup.py#L68-L200)
 - [skills/risk-gate/SKILL.md:1-43](file://skills/risk-gate/SKILL.md#L1-L43)
 
 **Section sources**
 - [README.md:1-60](file://README.md#L1-L60)
 - [setup.py:1-67](file://setup.py#L1-L67)
-- [relay/README.md:1-116](file://relay/README.md#L1-L116)
+- [tools/desk_report.py:1-60](file://tools/desk_report.py#L1-L60)
 
 ## Core Components
-The system has five major functional layers:
+The system has five major functional layers plus the new read-only dashboard layer:
 
 | Layer | Primary Artifact | Role |
 |---|---|---|
@@ -102,7 +108,8 @@ The system has five major functional layers:
 | Idea generation layer | `catalyst-scout` and `momentum-scout` agents | Propose gap-and-hold and trend-breakout ideas using market data and web information |
 | Deterministic guard layer | `risk-gate` skill and `risk_limits.json` | Sizes positions, applies exposure and sector caps, halts new entries under drawdown or daily loss, and supports kill/pause/resume |
 | Execution layer | `trader` agent and broker tools | Places, modifies, and cancels orders only from approved lists; manages stops, scaling, time exits, and pre-close flattening |
-| Audit and control layer | `reviewer` agent, `concierge` agent, Telegram relay, and trade journal | Reconciles fills, publishes metrics and dashboards, records decisions, and exposes human commands |
+| Audit and control layer | `reviewer` agent, `concierge` agent, and trade journal | Reconciles fills, publishes metrics and dashboards, records decisions, and exposes human commands |
+| Dashboard layer | `functions/` backend and `web/` frontend | Serves a sanitized, read-only desk snapshot without exposing broker write paths |
 
 The shared rules in `_shared.md` enforce paper-only trading, long-only US stocks and ETFs, read-only access for non-execution agents, durable state under `$DESK_HOME`, and mandatory journaling.
 
@@ -114,11 +121,11 @@ The shared rules in `_shared.md` enforce paper-only trading, long-only US stocks
 - [skills/risk-gate/SKILL.md:1-43](file://skills/risk-gate/SKILL.md#L1-L43)
 - [prompts/trader.md:1-77](file://prompts/trader.md#L1-L77)
 - [prompts/reviewer.md:1-34](file://prompts/reviewer.md#L1-L34)
-- [prompts/concierge.md:1-37](file://prompts/concierge.md#L1-L37)
 
 ## Architecture Overview
-At runtime, the system composes multiple execution paths:
+At runtime, the system composes two distinct execution paths: the live agent workflow and the read-only dashboard workflow.
 
+### Live Agent Workflow
 1. Market data enters through the Moomoo MCP server and broker tools.
 2. `desk-lead` determines the market regime and delegates idea generation to the two scouts.
 3. Scouts write structured idea files under the shared scratch directory.
@@ -126,44 +133,43 @@ At runtime, the system composes multiple execution paths:
 5. `trader` runs the deterministic risk gate against the portfolio, regime, and proposed orders.
 6. Only orders accepted by the risk gate become executable.
 7. Fills are logged by the trade journal and reconciled by the reviewer.
-8. The Telegram relay carries human commands to the concierge and returns plain-text agent replies.
+8. Owner commands are handled by the concierge and translated into deterministic state changes.
+
+### Dashboard Data Flow
+1. The static frontend at `web/index.html` loads the dashboard client in `web/dashboard.js`.
+2. The client calls the same-origin function endpoint `/functions/v1/app?action=dashboard`.
+3. `handler.mjs` rejects all non-GET requests and validates that the action parameter is `dashboard`.
+4. `auth.mjs` extracts and verifies the Qoder Gateway user context header.
+5. `desk.mjs` builds a read-only projection by scanning Qoder Cloud Agents sessions, events, child threads, agent metadata, deployments, and memory-store journal files.
+6. The resulting JSON contract is returned to the browser without exposing secrets, raw tool arguments, or broker write endpoints.
 
 ```mermaid
 sequenceDiagram
-    participant Market as "Market Data"
-    participant DeskLead as "desk-lead Agent"
-    participant ScoutA as "catalyst-scout"
-    participant ScoutB as "momentum-scout"
-    participant Advisor as "Advisor"
-    participant Trader as "trader Agent"
-    participant RiskGate as "risk-gate Skill"
-    participant Journal as "trade-journal Skill"
-    participant Telegram as "Telegram Relay"
+    participant Browser as "Dashboard Frontend"
+    participant Handler as "functions/handler.mjs"
+    participant Auth as "functions/auth.mjs"
+    participant Desk as "functions/desk.mjs"
+    participant CloudAgents as "Qoder Cloud Agents API"
+    participant Memory as "Memory Store"
     participant Broker as "Moomoo MCP / Broker"
 
-    Market->>DeskLead: "Regime indicators"
-    DeskLead->>ScoutA: "Generate gap_hold ideas"
-    DeskLead->>ScoutB: "Generate trend_breakout ideas"
-    ScoutA-->>DeskLead: "Idea file"
-    ScoutB-->>DeskLead: "Idea file"
-    DeskLead->>Advisor: "Challenge shortlist"
-    Advisor-->>DeskLead: "Bear case"
-    DeskLead->>Trader: "Approved orders"
-    Trader->>RiskGate: "check portfolio + orders"
-    RiskGate-->>Trader: "approved or vetoed"
-    Trader->>Broker: "Place limit orders"
-    Broker-->>Trader: "Fills and status"
-    Trader->>Journal: "Log fills and decisions"
-    Telegram->>Trader: "Human commands"
-    Trader-->>Telegram: "Status updates"
+    Browser->>Handler: "GET ?action=dashboard"
+    Handler->>Auth: "Validate Qoder Gateway context"
+    Auth-->>Handler: "User context or error"
+    Handler->>Desk: "get()"
+    Desk->>CloudAgents: "List sessions, agents, deployments"
+    Desk->>CloudAgents: "Read session and thread events"
+    Desk->>Memory: "Scan journal decisions and equity"
+    Desk->>Desk: "Summarize and sanitize"
+    Desk-->>Handler: "Dashboard JSON"
+    Handler-->>Browser: "application/json"
 ```
 
 **Diagram sources**
-- [prompts/desk-lead.md:24-62](file://prompts/desk-lead.md#L24-L62)
-- [prompts/catalyst-scout.md:5-29](file://prompts/catalyst-scout.md#L5-L29)
-- [prompts/momentum-scout.md:5-35](file://prompts/momentum-scout.md#L5-L35)
-- [prompts/trader.md:1-77](file://prompts/trader.md#L1-L77)
-- [skills/risk-gate/SKILL.md:1-43](file://skills/risk-gate/SKILL.md#L1-L43)
+- [web/dashboard.js:1-40](file://web/dashboard.js#L1-L40)
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [functions/auth.mjs:1-42](file://functions/auth.mjs#L1-L42)
+- [functions/desk.mjs:1-252](file://functions/desk.mjs#L1-L252)
 
 **Section sources**
 - [README.md:12-60](file://README.md#L12-L60)
@@ -179,7 +185,7 @@ The desk lead is the top-level coordinator. It does not place orders. Its respon
 - Delegating parallel idea generation to catalyst and momentum scouts.
 - Scoring ideas and consulting the advisor for bear cases.
 - Selecting at most three orders depending on regime.
-- Delegating execution to the trader and summarizing results through Telegram.
+- Delegating execution to the trader and summarizing results.
 
 ```mermaid
 flowchart TD
@@ -192,7 +198,7 @@ flowchart TD
     Score --> Challenge["Consult advisor for bear case"]
     Challenge --> Select["Select up to three orders"]
     Select --> Execute["Delegate trader EXECUTE"]
-    Execute --> Summarize["Send Telegram summary"]
+    Execute --> Summarize["Send status update"]
 ```
 
 **Diagram sources**
@@ -267,12 +273,10 @@ flowchart TD
 - [skills/risk-gate/SKILL.md:1-43](file://skills/risk-gate/SKILL.md#L1-L43)
 - [config/risk_limits.json:1-22](file://config/risk_limits.json#L1-L22)
 - [skills/risk-gate/risk_limits.json:1-22](file://skills/risk-gate/risk_limits.json#L1-L22)
-- [tests/test_scripts.py:24-167](file://tests/test_scripts.py#L24-L167)
 
 **Section sources**
 - [skills/risk-gate/SKILL.md:1-43](file://skills/risk-gate/SKILL.md#L1-L43)
 - [config/risk_limits.json:1-22](file://config/risk_limits.json#L1-L22)
-- [tests/test_scripts.py:24-167](file://tests/test_scripts.py#L24-L167)
 
 ### Observer Pattern: Reviewer
 The reviewer operates after market close. It observes broker state, journal state, and risk gate approvals to produce reconciliation and performance reports.
@@ -284,8 +288,7 @@ Reviewer responsibilities:
 - Run the risk gate audit to detect unapproved fills.
 - Compute metrics and write a daily review.
 - Update lessons and flag strategy invalidation when appropriate.
-- Generate and deliver an HTML dashboard.
-- Send one end-of-day Telegram summary.
+- Generate and deliver an end-of-day summary.
 
 ```mermaid
 flowchart TD
@@ -296,8 +299,7 @@ flowchart TD
     Reconcile --> Audit["Run risk gate audit"]
     Audit --> Metrics["Compute metrics"]
     Metrics --> Report["Write review.md and lessons.md"]
-    Report --> Dashboard["Generate dashboard.html"]
-    Dashboard --> Notify["Send Telegram summary"]
+    Report --> Notify["Send end-of-day summary"]
 ```
 
 **Diagram sources**
@@ -309,51 +311,123 @@ flowchart TD
 - [prompts/reviewer.md:1-34](file://prompts/reviewer.md#L1-L34)
 - [skills/trade-journal/SKILL.md:1-24](file://skills/trade-journal/SKILL.md#L1-L24)
 
-### Command Pattern: Telegram Interface
-The Telegram interface maps user text to discrete commands handled by the concierge agent. The relay itself is a thin pipe: it authenticates Telegram webhooks, forwards allowed messages to the concierge session, queues busy messages in Firestore, and fetches agent replies on idle.
+### Command Pattern: Owner Controls
+Owner commands are mapped to discrete operations on the risk gate and position state. The original Telegram relay architecture is replaced by a read-only dashboard interface; owner actions continue to be issued through the concierge agent, while the dashboard displays outcomes and current state.
 
-Supported commands include:
-- `/status`: desk mode, equity, returns, open positions.
-- `/positions`: detailed position view.
-- `/pnl`: performance metrics.
-- `/why SYMBOL`: decision history for a symbol.
-- `/plan`: today’s regime and orders.
-- `/lessons`: current lessons.
-- `/pause`, `/resume`, `/kill`: human controls over the risk gate.
-- `/close SYMBOL confirm`, `/flatten confirm`: controlled exits.
+Supported command categories include:
+- Status queries: desk mode, equity, returns, open positions.
+- Position and performance views.
+- Decision history and today’s plan.
+- Lessons and strategy notes.
+- Risk-gate controls: pause, resume, kill.
+- Controlled exits: close a symbol or flatten positions.
 
 ```mermaid
 sequenceDiagram
     participant Owner as "Owner"
-    participant Telegram as "Telegram Bot"
-    participant Relay as "Cloud Run Relay"
-    participant Qoder as "Qoder API"
     participant Concierge as "Concierge Session"
     participant RiskGate as "Risk Gate"
+    participant Journal as "Trade Journal"
+    participant Dashboard as "Dashboard Frontend"
 
-    Owner->>Telegram: "Message"
-    Telegram->>Relay: "Webhook"
-    Relay->>Qoder: "POST user.message"
-    Qoder->>Concierge: "Invoke command"
+    Owner->>Concierge: "Human command"
     Concierge->>RiskGate: "Pause/resume/kill/close/flatten"
     RiskGate-->>Concierge: "State change"
-    Concierge-->>Qoder: "Plain-text reply"
-    Qoder-->>Relay: "session.status_idled"
-    Relay->>Telegram: "Forward message"
+    Concierge-->>Journal: "Record decision"
+    Dashboard->>DeskService: "Refresh snapshot"
+    DeskService-->>Dashboard: "Updated state"
 ```
 
 **Diagram sources**
-- [relay/main.py:1-200](file://relay/main.py#L1-L200)
-- [relay/test_relay.py:1-215](file://relay/test_relay.py#L1-L215)
+- [prompts/reviewer.md:1-34](file://prompts/reviewer.md#L1-L34)
 - [prompts/concierge.md:1-37](file://prompts/concierge.md#L1-L37)
 
 **Section sources**
-- [relay/README.md:1-116](file://relay/README.md#L1-L116)
-- [relay/main.py:1-200](file://relay/main.py#L1-L200)
 - [prompts/concierge.md:1-37](file://prompts/concierge.md#L1-L37)
 
+### Read-Only Dashboard Service
+The dashboard is now served by Qoder Sites instead of a self-hosted Telegram relay. The backend is split into focused modules:
+
+| Module | Responsibility |
+|---|---|
+| `functions/handler.mjs` | Request routing; accepts only GET requests with `action=dashboard`; returns standardized JSON responses |
+| `functions/auth.mjs` | Reads and validates the Qoder Gateway `x-qoder-user-context` header without acting as a general-purpose JWT verifier |
+| `functions/desk.mjs` | Builds the read-only desk projection from Qoder Cloud Agents sessions, events, agent metadata, deployments, and memory-store journal files |
+| `functions/cloud-agents.mjs` | Provides a constrained HTTP client that permits only observed read-only resources and validates paths, methods, timeouts, and response size |
+
+The handler enforces a strict interface: non-GET requests receive `read_only`, unknown routes receive `not_found`, authentication failures return `login_required` or `access_denied`, and unavailable services return `qca_unavailable`. The dashboard frontend expects this contract and renders connection states, stale-data warnings, and localized error messages accordingly.
+
+```mermaid
+flowchart TD
+    Request["HTTP Request"] --> Route{"Method and action"}
+    Route -->|Not GET| Reject["405 read_only"]
+    Route -->|Unknown action| NotFound["404 not_found"]
+    Route -->|dashboard| Auth["Require Qoder user context"]
+    Auth -->|Missing or expired| LoginRequired["401 login_required"]
+    Auth -->|Wrong site_id| AccessDenied["403 access_denied"]
+    Auth -->|Valid| Service["desk.get()"]
+    Service --> Success["200 dashboard JSON"]
+    Service --> Down["503 qca_unavailable"]
+```
+
+**Diagram sources**
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [functions/auth.mjs:1-42](file://functions/auth.mjs#L1-L42)
+
+**Section sources**
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [functions/auth.mjs:1-42](file://functions/auth.mjs#L1-L42)
+
+### Desk Snapshot Assembly
+The desk service constructs a single dashboard object from multiple asynchronous sources:
+
+1. It scans Qoder Cloud Agents sessions for the configured agents and retrieves their latest events.
+2. It follows delegated child threads and deduplicates events by ID.
+3. It parses verified broker tool results for the contest account (`5829751`) and collects cash, position, and order snapshots.
+4. It aggregates agent metadata and deployment schedules.
+5. It reads relevant memory-store journal entries filtered by path patterns.
+6. It computes observed drawdown relative to recorded equity and a $100,000 benchmark.
+7. It sanitizes secrets, redacts credentials, truncates oversized content, and keeps logs bounded.
+8. It caches the result and serves the previous snapshot when refresh fails.
+
+```mermaid
+flowchart TD
+    Seed["Seed data"] --> Sessions["Scan sessions and events"]
+    Sessions --> Threads["Follow delegated child threads"]
+    Threads --> Broker["Parse verified broker responses"]
+    Broker --> Agents["Load agent metadata"]
+    Agents --> Deployments["Load deployment schedules"]
+    Deployments --> Memory["Read journal decisions and equity"]
+    Memory --> Assemble["assemble() dashboard object"]
+    Assemble --> Sanitize["Sanitize secrets and truncate"]
+    Sanitize --> Cache["Cache and serve snapshot"]
+```
+
+**Diagram sources**
+- [functions/desk.mjs:1-252](file://functions/desk.mjs#L1-L252)
+
+**Section sources**
+- [functions/desk.mjs:1-252](file://functions/desk.mjs#L1-L252)
+
+### Security Model for the Dashboard
+The dashboard avoids exposing broker write capabilities or raw agent internals:
+
+- The Cloud Agents client restricts allowed paths to agents, sessions, deployments, and memory stores, and rejects POST bodies, query parameters, and unexpected methods.
+- The dashboard endpoint itself accepts only GET requests.
+- Secrets are stripped from summaries, tool names, log text, and broker-related fields.
+- Raw tool arguments and model reasoning are excluded from browser-visible logs.
+- The memory-store scan is limited to known journal file patterns.
+- The handler validates the Qoder Gateway user context header and compares `site_id` to the expected site.
+- The dashboard frontend performs strict schema validation before rendering financial values.
+
+**Section sources**
+- [functions/cloud-agents.mjs:1-200](file://functions/cloud-agents.mjs#L1-L200)
+- [functions/desk.mjs:1-120](file://functions/desk.mjs#L1-L120)
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [web/dashboard.js:201-320](file://web/dashboard.js#L201-L320)
+
 ## Dependency Analysis
-The following diagram shows how agents, skills, infrastructure, and configuration interact:
+The following diagram shows how agents, skills, infrastructure, and the new dashboard service interact:
 
 ```mermaid
 graph LR
@@ -371,6 +445,18 @@ graph LR
         TJ["trade-journal"]
         MC["market-calendar"]
         TN["telegram-notify"]
+    end
+
+    subgraph "Qoder Sites Backend"
+        H["handler.mjs"]
+        A["auth.mjs"]
+        D["desk.mjs"]
+        CA["cloud-agents.mjs"]
+    end
+
+    subgraph "Frontend"
+        HTML["index.html"]
+        JS["dashboard.js"]
     end
 
     subgraph "Infrastructure"
@@ -415,27 +501,37 @@ graph LR
     TR --> SHARED
     RV --> SHARED
     CC --> SHARED
+    HTML --> JS
+    JS --> H
+    H --> A
+    H --> D
+    D --> CA
+    CA --> QODER
 ```
 
 **Diagram sources**
-- [setup.py:68-115](file://setup.py#L68-L115)
-- [setup.py:117-200](file://setup.py#L117-L200)
-- [relay/main.py:1-60](file://relay/main.py#L1-L60)
-- [prompts/_shared.md:1-26](file://prompts/_shared.md#L1-L26)
-- [skills/risk-gate/SKILL.md:1-43](file://skills/risk-gate/SKILL.md#L1-L43)
+- [setup.py:68-200](file://setup.py#L68-L200)
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [functions/auth.mjs:1-42](file://functions/auth.mjs#L1-L42)
+- [functions/desk.mjs:1-252](file://functions/desk.mjs#L1-L252)
+- [functions/cloud-agents.mjs:1-270](file://functions/cloud-agents.mjs#L1-L270)
+- [web/index.html:1-92](file://web/index.html#L1-L92)
+- [web/dashboard.js:1-40](file://web/dashboard.js#L1-L40)
 
 **Section sources**
 - [setup.py:68-200](file://setup.py#L68-L200)
-- [relay/README.md:1-116](file://relay/README.md#L1-L116)
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
 - [prompts/_shared.md:1-26](file://prompts/_shared.md#L1-L26)
 
 ## Performance Considerations
 - **Credit budget**: The morning run involves multiple agent threads and the advisor, while midday, pre-close, and review runs have smaller costs. The README estimates a daily cost range and recommends lowering model choices if costs exceed expectations.
 - **Scheduled runs**: Four regular New York-time schedules plus optional half-day runs keep execution predictable without continuous polling.
 - **Script reuse**: Skills use standard-library Python where possible and avoid heavy dependencies inside agent-run scripts.
-- **Pagination limits**: The relay fetches up to 20 pages of 100 events to bound outbound Telegram traffic.
+- **Pagination limits**: The dashboard service scans sessions, events, child threads, agent configurations, deployments, and memory-store memories with bounded page counts.
 - **Scratch vs durable state**: Shared scratch space is session-local, while durable desk state lives under `$DESK_HOME` in the memory store.
 - **Observability**: Every decision, veto, fill, exit, and human intervention should be logged so judges and operators can reconstruct what happened.
+- **Dashboard caching**: The desk service caches the last successful snapshot and retries refreshes with rate limiting, returning a stale snapshot when the QCA refresh fails.
+- **Local mirror**: `tools/desk_report.py` rebuilds offline reports from a local mirror of sessions and journal data for analysis without calling live APIs.
 
 [No sources needed since this section provides general guidance]
 
@@ -450,25 +546,30 @@ Common operational issues and their documented causes or remedies include:
 | Scripts not found | Skill mount path differs from assumption | Locate scripts dynamically and check the agent-reported path |
 | Moomoo MCP is not a remote URL | Local OpenD cannot attach as a remote MCP server | Use the workshop’s connection method |
 | No stop orders on paper account | Broker limitation | Enforce stops only at each scheduled run |
-| Telegram webhook rejected | Wrong secret token | Verify `TELEGRAM_WEBHOOK_SECRET` and Telegram bot settings |
-| Qoder webhook rejected | Bad signature or stale timestamp | Check signing secret, timestamp tolerance, and delivery logs |
-| Busy session drops user message | HTTP 409 from Qoder | Queue the message in Firestore and send later on idle |
 | Strategy invalidation triggers unexpectedly | Negative average result after enough closed trades | Review reviewer output and update lessons; do not edit risk limits manually |
+| Dashboard returns `read_only` | Non-GET request reached the function | Call only GET `/functions/v1/app?action=dashboard` |
+| Dashboard returns `not_found` | Unknown action parameter | Use exactly `action=dashboard` |
+| Dashboard returns `login_required` | Missing or malformed Qoder user context | Load the dashboard through Qoder Sites; do not bypass the platform ingress |
+| Dashboard returns `access_denied` | Wrong `site_id` | Confirm the deployed site configuration matches the expected site |
+| Dashboard returns `qca_unavailable` | Qoder Cloud Agents refresh failed | Retry later; the last successful snapshot may still be displayed |
+| Dashboard shows stale data | QCA fetch timestamp is older than expected | Refresh the page or wait for the next scheduled refresh |
+| Order coverage note appears | Orders combine recorded history queries with possible date or market filters | Treat the table as evidence, not a complete live order book |
 
 Security-related troubleshooting:
 - Ensure `QODER_PAT`, Telegram tokens, and Qoder secrets are stored in cloud secret managers, not hardcoded.
 - Restrict Telegram relay to the owner’s chat ID.
 - Lock down order-changing tools to `always_deny` for non-execution agents and `always_allow` only for trader and concierge exits.
 - Never log credentials, tokens, or live-account details.
+- Do not expose the Cloud Agents client directly as a public proxy; the dashboard function is the only trusted caller.
 
 **Section sources**
 - [README.md:80-163](file://README.md#L80-L163)
-- [relay/README.md:24-116](file://relay/README.md#L24-L116)
-- [relay/main.py:140-200](file://relay/main.py#L140-L200)
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [functions/auth.mjs:1-42](file://functions/auth.mjs#L1-L42)
 - [prompts/_shared.md:1-26](file://prompts/_shared.md#L1-L26)
 
 ## Conclusion
-This architecture uses established patterns to separate idea generation, challenge, sizing, execution, auditing, and human control. The coordinator agent directs work, the pipeline moves ideas through increasingly strict checks, the deterministic risk gate acts as the single source of truth for risk enforcement, the reviewer observes outcomes, and the Telegram relay implements commands safely. Separation of duties, durable state, explicit permission policies, and comprehensive logging make the system auditable even though the agents themselves follow prompts rather than implementing every business rule directly.
+This architecture uses established patterns to separate idea generation, challenge, sizing, execution, auditing, and human control, while moving the operator interface from a standalone Telegram relay to a secure read-only dashboard. The coordinator agent directs work, the pipeline moves ideas through increasingly strict checks, the deterministic risk gate acts as the single source of truth for risk enforcement, the reviewer observes outcomes, and the dashboard service presents verified observations without exposing broker write paths. Separation of duties, durable state, explicit permission policies, comprehensive logging, and a constrained dashboard API make the system auditable even though the agents themselves follow prompts rather than implementing every business rule directly.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
@@ -479,15 +580,28 @@ This architecture uses established patterns to separate idea generation, challen
 |---|---|
 | Qoder Cloud Agents platform | Hosts agents, skills, memory store, deployments, and coordinator relationships |
 | Moomoo MCP integration | Provides broker tools for quotes, bars, account info, positions, and order management |
-| Google Cloud Run | Deploys the Telegram relay as a stateless HTTP service |
-| Firestore | Stores queued Telegram messages and relay cursor state |
-| Memory Store | Persists desk state across agent sessions |
+| Qoder Sites | Deploys the static dashboard and the functions backend behind gateway-verified ingress |
+| Firestore | Stores queued Telegram messages and relay cursor state for legacy workflows |
+| Memory Store | Persists desk state across agent sessions and holds journal decisions and equity |
 | Environment variables and vaults | Carry tokens, session IDs, webhook secrets, and MCP bearer credentials |
 
 **Section sources**
 - [setup.py:1-67](file://setup.py#L1-L67)
 - [setup.py:117-200](file://setup.py#L117-L200)
-- [relay/README.md:24-116](file://relay/README.md#L24-L116)
+
+### Functions Directory Layout
+| File | Role |
+|---|---|
+| `functions/handler.mjs` | Entry point; validates HTTP method, action parameter, and Qoder user context |
+| `functions/auth.mjs` | Extracts and validates the base64-encoded Gateway user context header |
+| `functions/desk.mjs` | Builds the read-only desk snapshot from sessions, events, memory store, agents, and schedules |
+| `functions/cloud-agents.mjs` | Constrained client for Qoder Cloud Agents REST and stream endpoints |
+
+**Section sources**
+- [functions/handler.mjs:1-22](file://functions/handler.mjs#L1-L22)
+- [functions/auth.mjs:1-42](file://functions/auth.mjs#L1-L42)
+- [functions/desk.mjs:1-252](file://functions/desk.mjs#L1-L252)
+- [functions/cloud-agents.mjs:1-270](file://functions/cloud-agents.mjs#L1-L270)
 
 ### Environment Variables
 | Variable | Required | Meaning |
@@ -508,7 +622,6 @@ This architecture uses established patterns to separate idea generation, challen
 
 **Section sources**
 - [setup.py:1-67](file://setup.py#L1-L67)
-- [relay/README.md:24-70](file://relay/README.md#L24-L70)
 
 ### Separation of Duties Summary
 - Scouts and desk lead propose trades; they cannot place orders.
@@ -517,6 +630,7 @@ This architecture uses established patterns to separate idea generation, challen
 - The reviewer audits fills against approvals.
 - The advisor argues the bear case before orders are finalized.
 - The concierge handles human controls but never opens new positions.
+- The dashboard reads recorded broker state and agent logs; it does not place orders or modify risk state.
 
 **Section sources**
 - [STRATEGY.md:41-75](file://STRATEGY.md#L41-L75)

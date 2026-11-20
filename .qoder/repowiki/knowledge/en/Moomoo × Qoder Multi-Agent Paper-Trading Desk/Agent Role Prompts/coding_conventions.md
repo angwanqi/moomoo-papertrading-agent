@@ -1,4 +1,5 @@
 - Each agent prompt begins with a `# Role: <name>` header followed by a prose description of its scope and read/write authority on the broker.
 - Procedures are written as numbered step lists describing exact tool invocations (`moomoo`, `session.py`, `risk_gate.py`, `journal.py`) and expected output paths under `/data/run` or `$DESK_HOME/state`.
-- Agents log decisions via `journal.py decision` (or the agent-specific variant like `journal.py decision --agent catalyst-scout --type idea`) rather than ad-hoc logging.
-- Generated artifacts follow a fixed JSON schema under `/data/run/` (e.g. `portfolio.json`, `ideas_catalyst.json`, `positions.json`) with explicitly enumerated fields.
+- Agents log decisions via `journal.py decision` (with `--agent` and `--type` flags where applicable, e.g. `journal.py decision --agent options-scout --type idea`) rather than ad-hoc logging.
+- Generated artifacts follow a fixed JSON schema under `/data/run/` (e.g. `portfolio.json`, `ideas_catalyst.json`, `ideas_options.json`, `positions.json`) with explicitly enumerated fields.
+- Notifications are sent directly through `notify.py` with no Markdown or HTML in the message body, and a failed send never blocks or changes a trading step.

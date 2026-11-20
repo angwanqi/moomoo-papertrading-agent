@@ -1,51 +1,57 @@
 ## Approach
 
-This repository is a Python-based multi-agent system. Dependencies are managed in two distinct scopes:
+This repository is a Python-based multi-agent paper-trading system. Dependencies are declared in only two places:
 
-1. **Root-level orchestration script** (`setup.py`) — used to provision agents, skills, and environments on Qoder Cloud Agents via its public API.
-2. **Telegram relay service** (`relay/`) — a Flask/Gunicorn web service with its own pinned dependency list.
+1. **Root `setup.py`** — orchestrates creation of agents, skills, environments, and deployments on Qoder Cloud Agents; it also pins the single pip package installed into the agent runtime.
+2. **Skill scripts under `skills/*/scripts/`** — each skill is a self-contained zip uploaded to Qoder and must run with only stdlib modules (no per-skill `requirements.txt`).
 
-There is no `pyproject.toml`, `Pipfile`, `poetry.lock`, or `go.mod`/`package.json`. No vendored third-party packages (no `vendor/`, `third_party/`, etc.).
+There is no `pyproject.toml`, `Pipfile`, `poetry.lock`, `go.mod`, or `package.json`. No vendored third-party source code. The former Flask relay (`relay/`) was deleted entirely and no longer exists.
 
 ## Key Files
 
-- `setup.py` — the root entry point that also declares one runtime package for the cloud environment.
-- `relay/requirements.txt` — the only explicit pip requirement file in the repo.
-- `.gitignore` — present at the repo root; no `.venv/` or `__pycache__/` entries visible in the snapshot.
+- `setup.py` — root orchestrator and the sole declaration of cloud-environment pip dependencies.
+- `skills/telegram-notify/scripts/notify.py` — rewritten to use only stdlib (`urllib.request`, `html`, `json`, `os`, `sys`, `io`).
+- `.gitignore` — present at repo root.
 
-## Conventions Observed
+## Architecture and Conventions
 
-### Root `setup.py`
+### Root environment pinning (`setup.py`)
 
-- Uses only stdlib modules (`io`, `json`, `os`, `sys`, `zipfile`). Third-party usage is lazy-imported inside functions: `requests` is imported only when making HTTP calls to the Qoder API.
-- Declares exactly one cloud-environment package via the Qoder API call:
-  ```python
-  "packages": {"pip": ["tzdata"]}
-  ```
-  This pins `tzdata` as the only pip package installed into the agent runtime environment.
-- Skills under `skills/*/scripts/*.py` are zipped and uploaded as custom skills; they do not carry their own dependency manifests. Any additional skill dependencies would need to be added to the same `packages.pip` list above.
-- Secrets (QODER_PAT, MOOMOO_MCP_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID) are read from environment variables; none are committed.
+The `ENVIRONMENT_CONFIG` object declares the only pip package provisioned into every agent's runtime:
 
-### Relay service (`relay/requirements.txt`)
+```python
+"packages": {"pip": ["tzdata"]}
+```
 
-- All four dependencies are **pinned to exact versions**:
-  - `flask==3.0.3`
-  - `gunicorn==22.0.0`
-  - `requests==2.32.3`
-  - `google-cloud-firestore==2.19.0`
-- No `constraints.txt`, `requirements-dev.txt`, or lockfile alongside it.
-- The Dockerfile (`relay/Dockerfile`) builds the service container using this requirements file.
+This is the sole third-party dependency manifest for the deployed agents. Adding more packages requires editing this list.
+
+Network policy is equally explicit: networking is `limited`, MCP servers are allowed, package managers are allowed, but only `api.telegram.org` is whitelisted as an `allowed_host`.
+
+### Skill contracts
+
+Skills are zipped by `setup.py` (excluding `.pyc` files) and uploaded as custom skills. Their scripts are expected to import only Python stdlib modules; there is no per-skill dependency file. Current skills confirm this:
+
+- `risk-gate/scripts/risk_gate.py` — filesystem-based risk gating against `config/risk_limits.json`.
+- `trade-journal/scripts/journal.py` — append-only journal writer.
+- `market-calendar/scripts/session.py` — market-session awareness.
+- `telegram-notify/scripts/notify.py` — one-way Telegram notification using `urllib.request` (previously used the external `requests` library).
+
+### Security boundary for Moomoo tools
+
+`SIM_ORDER_TOOLS` exposes only `sim_trade_input_order`, `sim_trade_modify_order`, `sim_trade_cancel_order`. `BLOCKED_TOOLS` explicitly denies live-account and crypto writes (`trading_order_place`, `crypto_account_create_order`, etc.) from every agent including the trader. This is enforced through Qoder toolset permission policies, not through Python imports.
 
 ### What is NOT present
 
-- No package-lock, poetry lock, Pipfile.lock, or equivalent lockfile.
-- No private PyPI registry configuration (no `PYPI_URL`, `PIP_INDEX_URL`, `--index-url`, or `pip.conf`).
-- No vendoring of third-party source code.
-- No dependency update tooling (e.g., Dependabot, Renovate, `pip-audit`, `safety`) found in the repository tree.
+- No `relay/` directory (deleted along with its `requirements.txt`, `Dockerfile`, `main.py`, `README.md`, `test_relay.py`).
+- No lockfiles (`requirements.txt` lock, `Pipfile.lock`, `poetry.lock`, `package-lock.json`).
+- No private PyPI registry configuration (`PYPI_URL`, `PIP_INDEX_URL`, `--index-url`, `pip.conf`).
+- No vendored third-party source code.
+- No dependency update tooling (Dependabot, Renovate, `pip-audit`, `safety`) found in the repository tree.
 - No `pyproject.toml` metadata for the project itself.
 
 ## Constraints
 
-- The only explicitly versioned third-party libraries in the repository are the four entries in `relay/requirements.txt`; all use exact-pinned `==` constraints.
-- The agent runtime environment accepts only `tzdata` through the Qoder API's `packages.pip` declaration in `setup.py`; adding more packages requires editing that line.
-- Skill scripts (`skills/*/scripts/*.py`) have no per-skill dependency declarations — any extra imports must be satisfied by either being stdlib or by extending the root `packages.pip` list.
+- The only explicitly versioned third-party library in the repository is `tzdata`, pinned via the Qoder API's `environment.config.packages.pip` list in `setup.py`.
+- All skill scripts must run without additional pip installs — they are limited to Python stdlib plus whatever is added to that single `packages.pip` list.
+- Outbound network access from agents is restricted to `api.telegram.org`; any new outbound dependency would require updating the `allowed_hosts` list in `ENVIRONMENT_CONFIG`.
+- Secrets (`QODER_PAT`, `MOOMOO_MCP_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) are read exclusively from environment variables and are never committed.

@@ -11,9 +11,6 @@ kk_cards:
     architecture_design:
         id: c5c42b8d-4830-4c05-95db-353efcee7f9d
         title: Telegram ↔ Qoder Cloud Agents Relay
-    coding_conventions:
-        id: aff9bc4f-cd91-46ed-a2fe-5cc1b6e9b8c9
-        title: Telegram ↔ Qoder Cloud Agents Relay
     overview:
         id: 639088c5-d14a-4677-a7dd-ce0aa26b5eb4
         title: Telegram ↔ Qoder Cloud Agents Relay

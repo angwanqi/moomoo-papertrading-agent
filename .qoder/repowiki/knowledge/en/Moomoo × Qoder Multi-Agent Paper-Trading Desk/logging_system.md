@@ -1,42 +1,40 @@
 ## What system/approach is used
 
-The repository contains logging code only in the Telegram ↔ Qoder Cloud Agents relay (`relay/main.py`). It uses Python's standard-library `logging` module — no third-party logger (e.g. structlog, loguru, google-cloud-logging) and no structured JSON formatter.
+The repository no longer contains a central logging framework. The previous Flask relay (`relay/main.py`) that configured `logging.basicConfig(level=logging.INFO)` was deleted entirely (the `relay/` directory no longer exists). There is no third-party logger, no structured JSON formatter, and no process-wide log configuration anywhere in the remaining code.
 
-At module import time the process-wide configuration is set once:
+Operational output now falls into two independent patterns:
 
-```python
-logging.basicConfig(level=logging.INFO)
-log = logging.getLogger("relay")
-```
-
-The named logger instance `log` is then used for all output; no other file in the repo imports or configures `logging`.
+1. **Console stdout via a local helper** — `tools/desk_serve.py` defines its own `log(msg)` function that prints `HH:MM:SS {message}` to stdout with `flush=True`. This is used for dashboard lifecycle events, HTTP request failures, and exception tracebacks; it is not a shared library (other modules do not import it).
+2. **File-based decision logs** — agent decisions are written as append-only records through the `trade-journal` skill's `journal.py`, which the prompts describe as "the log" read by judges. The web dashboard consumes these files rather than a logger sink.
+3. **Telegram notifications** — `skills/telegram-notify/scripts/notify.py` has no logging at all; failures are printed to stderr as `telegram send failed: <ExceptionType>` and the script exits 0 so notifications never break a trading run.
 
 ## Key files and packages
 
-- `relay/main.py` — sole place where logging is initialized and invoked.
-- `prompts/_shared.md` — instructs agent scripts to emit decisions via `journal.py decision`; this is an application-level audit log, not a logging-framework call.
+- `tools/desk_serve.py` — private read-only dashboard server; defines a module-local `log()` that writes timestamped lines to stdout.
+- `skills/trade-journal/scripts/journal.py` — append-only file journal where agents record decisions (referenced by `_shared.md`).
+- `skills/telegram-notify/scripts/notify.py` — one-way Telegram sender; emits failure strings to stderr but does not use `logging`.
+- `web/dashboard.js` — client-side renderer that parses the structured `logs` array (`type`, `agent`, `text`, `ts`) produced by the agent runs and displayed in the dashboard.
+- `prompts/_shared.md` — instructs agents to call `journal.py decision`; this is the application-level audit trail, not a logging-framework invocation.
 
 ## Architecture and conventions
 
-- **Single root logger**: `basicConfig` configures the root logger at `INFO`. The module-scoped `log = logging.getLogger("relay")` gives a single named logger used throughout the Flask app.
-- **Levels observed**:
-  - `log.error(...)` — external API failures (Telegram `sendMessage`, Qoder HTTP errors).
-  - `log.warning(...)` — non-fatal upstream failures (Qoder send returning non-200).
-  - `log.exception(...)` — unexpected exceptions inside request handlers ("Qoder unreachable", "Failed handling idle webhook"), which automatically include the traceback.
-- **Message format**: positional `%s` interpolation with message text followed by status codes and truncated response bodies (`r.text[:300]`). No structured fields, no JSON payloads.
-- **No custom handler / sink**: because `basicConfig` is called without arguments, output goes to stderr via the default `StreamHandler`. There is no rotation, no file sink, no GCP logging integration, and no log level flag.
-- **Level selection is hard-coded**: the threshold is `logging.INFO` at startup; there is no environment variable or CLI option to adjust it.
+- **No shared logger**: each component handles its own console output independently. `desk_serve.py`'s `log()` is not imported elsewhere; `notify.py` uses bare `print`; agent scripts write to files via `journal.py`.
+- **Stdout/stderr convention**: dashboard events go to stdout with timestamps; transient Telegram/network errors go to stderr as short messages. No rotation, no file handler, no GCP logging integration.
+- **Level strategy absent**: there is no `logging` level hierarchy. Severity is expressed ad hoc in message text (e.g., `sync failed, showing the last mirror: ...`, `quote {symbol} failed: ...`).
+- **Structured fields live in data files, not in log messages**: the dashboard expects run records with `{type, agent, text, ts}` fields. These are produced by agent scripts writing to the journal, not by a structured logger.
+- **Sensitive data redaction**: `desk_serve.py` calls `desk_sync.redact(str(ex))[:200]` before printing exceptions, limiting exposed content.
 
 ## Conventions and constraints
 
 Observed conventions (descriptive):
 
-1. All logging in the relay goes through the module-level `log` instance, never directly via `logging.info/warn/error/exception`.
-2. Errors that can be recovered from (bad HTTP responses) use `log.error` or `log.warning`; unhandled exceptions caught inside request handlers use `log.exception` so stack traces are emitted.
-3. Sensitive data is never logged: request bodies are passed as raw bytes to signature verification, and error messages truncate third-party responses to 300 characters.
-4. Agent-side decisions are expected to be recorded via the `journal.py` skill script rather than the Python logger (see `prompts/_shared.md`: "Log every decision with `journal.py decision`. Judges read this log.").
+1. Console diagnostics in the dashboard service go through the local `log()` helper, which prepends an ISO-like time stamp and flushes immediately.
+2. Agent decisions are recorded via the `journal.py decision` CLI rather than via any logger — this is documented in `prompts/_shared.md` and consumed by the dashboard UI.
+3. Telegram notification failures are non-fatal: `notify.py` catches every exception, prints a short `telegram send failed: <ExceptionType>` line to stderr, and returns exit code 0.
+4. Exception tracebacks reaching the dashboard loop are redacted via `desk_sync.redact(traceback.format_exc())` before being written to the digest.
+5. No environment variable or CLI flag controls a log level; the only configurable threshold would be the old `logging.INFO` from the deleted relay.
 
 Rules enforced by the implementation:
 
-- Because `basicConfig` is invoked exactly once at module load, any attempt to configure logging again will be ignored (Python stdlib behavior). This means the INFO threshold is effectively immutable at runtime.
-- The `relay` logger name is the only one configured; child loggers created elsewhere would inherit the root INFO threshold but have no handlers unless they propagate up to the root.
+- The `logging` stdlib is not imported anywhere in the current codebase, so there is no runtime hook point to install handlers, sinks, or formatters — output goes wherever `print` / `sys.stdout` / `sys.stderr` direct it.
+- Because `basicConfig` is gone, there is no root logger to configure; any future `import logging` without explicit configuration will produce no output unless a handler is added explicitly.

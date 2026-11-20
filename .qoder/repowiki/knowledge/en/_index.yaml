@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: en
-commit: 09965b69a8ad0d59892b2bc2615d99f1309c4539
+commit: 22401ee4b61dbfc71b915deb7ebf709d6f3b2932
 branch: main
-exported_at: "2026-11-18T14:36:49Z"
+exported_at: "2026-11-20T05:25:31Z"
 modules:
     prompts:
         dir_name: Agent Role Prompts
@@ -15,9 +15,7 @@ modules:
         depends_on: []
         related_to:
             - path: skills
-              reason: "Prompts define agent behaviors that invoke skill CLIs by exact filename: risk_gate.py, journal.py, session.py, notify.py under skills/."
-            - path: relay_service
-              reason: The relay's /telegram route posts user.message events into a Qoder concierge session whose role is defined in prompts/concierge.md.
+              reason: Prompts define agent responsibilities (session, risk-gate, journal) that CLI scripts in skills/ implement at runtime.
     relay_service:
         dir_name: Telegram ↔ Qoder Cloud Agents Relay
         title: Telegram ↔ Qoder Cloud Agents Relay
@@ -50,4 +48,6 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: relay_service
+              reason: The deleted relay/ service was the Telegram↔Qoder Cloud Agents bridge that invoked desk skill scripts (session, risk-gate, journal) from skills/.

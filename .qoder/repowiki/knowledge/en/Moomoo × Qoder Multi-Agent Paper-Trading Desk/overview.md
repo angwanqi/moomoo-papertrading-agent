@@ -1,1 +1,1 @@
-A coordinated paper-trading desk that wires six Qoder agents, four reusable skills, a Telegram relay, and a shared strategy/risk policy into scheduled deployments.
+Root orchestrator wiring six paper-trading agents, four deterministic skills, a shared strategy/risk policy, and scheduled deployments onto Qoder Cloud Agents.

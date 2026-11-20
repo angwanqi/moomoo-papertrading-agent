@@ -1,1 +1,1 @@
-Qoder Cloud Agents (agents, skills, sessions, cron), Google Cloud Run (Telegram relay), Firestore-backed memory store, Moomoo MCP for paper trading, Telegram Bot API, Python CLI skills.
+Qoder Cloud Agents (agents, skills, sessions, cron, multiagent coordination), Google Cloud Run was removed (no relay service remains), Firestore-backed memory store, Moomoo MCP for paper trading, Telegram Bot API (outbound only via urllib), Python CLI skills.

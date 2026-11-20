@@ -3,13 +3,16 @@
 <cite>
 **Referenced Files in This Document**
 - [test_scripts.py](file://tests/test_scripts.py)
+- [test_dashboard.mjs](file://tests/test_dashboard.mjs)
+- [dashboard-acceptance.csv](file://tests/dashboard-acceptance.csv)
 - [risk_gate.py](file://skills/risk-gate/scripts/risk_gate.py)
 - [journal.py](file://skills/trade-journal/scripts/journal.py)
 - [session.py](file://skills/market-calendar/scripts/session.py)
 - [notify.py](file://skills/telegram-notify/scripts/notify.py)
-- [test_relay.py](file://relay/test_relay.py)
-- [main.py](file://relay/main.py)
-- [README.md](file://README.md)
+- [desk.mjs](file://functions/desk.mjs)
+- [handler.mjs](file://functions/handler.mjs)
+- [cloud-agents.mjs](file://functions/cloud-agents.mjs)
+- [setup.py](file://setup.py)
 </cite>
 
 ## Table of Contents
@@ -18,35 +21,43 @@
 3. [Core Components](#core-components)
 4. [Architecture Overview](#architecture-overview)
 5. [Detailed Component Analysis](#detailed-component-analysis)
-6. [Dependency Analysis](#dependency-analysis)
-7. [Performance Considerations](#performance-considerations)
-8. [Troubleshooting Guide](#troubleshooting-guide)
-9. [Conclusion](#conclusion)
-10. [Appendices](#appendices)
+6. [Test Data Management](#test-data-management)
+7. [Validation Criteria](#validation-criteria)
+8. [Performance Considerations](#performance-considerations)
+9. [Troubleshooting Guide](#troubleshooting-guide)
+10. [Extending the Suite](#extending-the-suite)
+11. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains the offline testing framework for the Moomoo paper-trading desk. The suite validates four core scripts without live broker, Telegram, Qoder, or database connections:
-
-- Risk gate sizing and approval logic
-- Trade journal append-only operations, metrics, and dashboard generation
-- US market session clock behavior
-- Telegram notification fallback when credentials are absent
-- Relay webhook routing between Telegram and Qoder using fully mocked external services
-
-The primary entry point is `python3 tests/test_scripts.py`. A separate relay test suite exercises HTTP webhooks, signature verification, pagination, and state persistence through fake modules.
-
-**Section sources**
-- [README.md:7-12](file://README.md#L7-L12)
-- [test_scripts.py:1-10](file://tests/test_scripts.py#L1-L10)
-- [test_relay.py:1-5](file://relay/test_relay.py#L1-L5)
-
-## Project Structure
-The testing strategy is split across two layers:
+This document describes the repository’s offline testing framework, which validates trading desk scripts and dashboard logic without requiring live broker accounts, Telegram access, Qoder connections, or external databases. The suite has two main layers:
 
 | Layer | Purpose | Main file |
 |---|---|---|
-| Script-level offline tests | Validate CLI commands, JSON output, filesystem state, and business rules | `tests/test_scripts.py` |
-| Relay integration-style tests | Validate HTTP endpoints, security, event replay, and mock storage | `relay/test_relay.py` |
+| Python script tests | Validate risk gate sizing, journal operations, market session timing, notification fallback, and deployment configuration | `tests/test_scripts.py` |
+| Node.js dashboard tests | Validate session summarization, financial data construction, security filtering, cloud transport, handler identity checks, caching, and retry behavior | `tests/test_dashboard.mjs` |
+| Acceptance log | Record manual or hybrid acceptance results for browser, hosted runtime, assets, and control-plane publication | `tests/dashboard-acceptance.csv` |
+
+The primary entry point for script-level validation is:
+
+```bash
+python3 tests/test_scripts.py
+```
+
+Dashboard tests run with Node’s built-in test runner:
+
+```bash
+node --test tests/test_dashboard.mjs
+```
+
+Acceptance entries are human-readable records rather than executable assertions. They capture status, target artifact, timestamp, and evidence for each check.
+
+**Section sources**
+- [test_scripts.py:1-10](file://tests/test_scripts.py#L1-L10)
+- [test_dashboard.mjs:1-20](file://tests/test_dashboard.mjs#L1-L20)
+- [dashboard-acceptance.csv:1-27](file://tests/dashboard-acceptance.csv#L1-L27)
+
+## Project Structure
+The testing strategy separates deterministic business-rule validation from higher-level dashboard assembly and acceptance tracking:
 
 ```mermaid
 graph TB
@@ -55,83 +66,71 @@ graph TB
     Journal["skills/trade-journal/scripts/journal.py"]
     Session["skills/market-calendar/scripts/session.py"]
     Notify["skills/telegram-notify/scripts/notify.py"]
-    TestRelay["relay/test_relay.py"]
-    RelayMain["relay/main.py"]
+    TestDashboard["tests/test_dashboard.mjs"]
+    Desk["functions/desk.mjs"]
+    Handler["functions/handler.mjs"]
+    CloudAgents["functions/cloud-agents.mjs"]
+    Setup["setup.py"]
+    Acceptance["tests/dashboard-acceptance.csv"]
 
     TestScripts --> RiskGate
     TestScripts --> Journal
     TestScripts --> Session
     TestScripts --> Notify
-    TestRelay --> RelayMain
+    TestScripts --> Setup
+    TestDashboard --> Desk
+    TestDashboard --> Handler
+    TestDashboard --> CloudAgents
+    Acceptance -.-> Desk
 ```
 
 **Diagram sources**
-- [test_scripts.py:1-167](file://tests/test_scripts.py#L1-L167)
-- [test_relay.py:1-200](file://relay/test_relay.py#L1-L200)
-- [main.py](file://relay/main.py)
+- [test_scripts.py:1-273](file://tests/test_scripts.py#L1-L273)
+- [test_dashboard.mjs:1-132](file://tests/test_dashboard.mjs#L1-L132)
+- [dashboard-acceptance.csv:1-27](file://tests/dashboard-acceptance.csv#L1-L27)
 
 **Section sources**
-- [README.md:13-29](file://README.md#L13-L29)
 - [test_scripts.py:1-10](file://tests/test_scripts.py#L1-L10)
+- [test_dashboard.mjs:1-10](file://tests/test_dashboard.mjs#L1-L10)
 
 ## Core Components
-The offline test suite covers these components:
+The suite covers four Python-backed components and one JavaScript-backed dashboard pipeline.
 
 ### Risk Gate
-The risk gate determines desk mode, approves or vetoes order proposals, records daily events, reconciles fills against approvals, and supports pause/resume/kill controls. Tests exercise:
-
-- Initial NORMAL status from a fresh equity value
-- Position sizing capped by risk budget, maximum position percentage, gross exposure, and cash
-- Veto reasons including reward-to-risk, stop distance, minimum price, liquidity, missing fields, already held positions, sector limits, daily entry limits, and sell-side constraints
-- Regime-dependent exposure caps
-- Sell orders always approved up to held quantity
-- Daily stop-out halts and next-day reset
-- Drawdown-based REDUCED and KILLED modes
-- Manual pause and resume transitions
-- Audit validation that every fill matches an approval
+Tests validate CLI arguments, JSON output, state persistence, options pricing, regime-dependent exposure caps, calendar blackouts, pause/resume/kill controls, daily entry limits, stop-out halts, drawdown modes, and audit compliance.
 
 ### Trade Journal
-The journal writes decisions, fills, and equity snapshots under `$DESK_HOME/journal`. Tests validate:
-
-- Decision logging with agent, type, symbol, text, and structured data
-- Fill logging with side, quantity, price, and note
-- Equity snapshots across phases
-- Metrics computation including equity, fill count, and maximum drawdown
-- HTML dashboard generation containing escaped decision text and SVG polyline chart elements
-- Per-day query returning decisions and fills
+Tests validate append-only decisions, fills, equity snapshots, metrics computation, HTML dashboard generation with escaped user text, per-day queries, and integration with the broader script runner.
 
 ### Market Session Clock
-The session script computes trading-phase information for New York time, holidays, half days, and competition window boundaries. Tests assert:
-
-- Pre-market and open phases with correct minutes since open
-- Non-trading days such as weekends and Thanksgiving
-- Half-day close timing and last-session flags
-- After-close phase and weekend closed reason
+Tests validate phase calculation, holiday detection, half-day close, pre-holiday flags, timezone normalization, and weekend closed reasons.
 
 ### Telegram Notification Fallback
-The notify script exits successfully even without network access or credentials. Tests confirm that missing `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` produces a “not sent” message instead of raising an error.
+The notify script must not break a trading run when credentials are missing. Tests confirm it prints “not sent” instead of raising an exception.
 
-### Relay Webhook Routing
-The relay test replaces Firestore, Telegram, and Qoder HTTP calls with in-memory fakes. It validates:
+### Dashboard Pipeline
+Tests validate:
 
-- Telegram secret verification
-- Ignoring messages from non-owner chats
-- Forwarding owner messages to Qoder
-- Signature and timestamp validation for Qoder webhooks
-- Event pagination and cursor persistence
-- Duplicate delivery idempotency
-- Queueing during busy sessions
+- Number parsing that treats null, undefined, empty strings, NaN, and Infinity as unavailable while preserving zero
+- Broker data only after exact paper account identification and account-list confirmation
+- Rejection of live-account tools and order mutations as financial data
+- Handling of failed broker results, unknown order statuses, and partial pagination
+- Position clearing when latest verified positions are empty
+- Financial metrics that do not invent realized P&L, day P&L, or unrealized P&L
+- Redaction of raw tool arguments, model reasoning, secrets, and tokens
+- Preservation of previously observed orders under filtered or empty queries
+- Drawdown observation using only equity at or before the broker observation
+- Invalid journal timestamp handling, log truncation, cloud transport rejection, handler identity checks, stale cache preservation, and concurrent refresh deduplication
+
+### Deployment Configuration
+The script tests parse `setup.py` to verify deployment entries used by the automated desk scanner and checker agents. It asserts agent names, cron schedules, time ranges, and uniqueness of scheduled minutes.
 
 **Section sources**
-- [test_scripts.py:11-167](file://tests/test_scripts.py#L11-L167)
-- [risk_gate.py:1-120](file://skills/risk-gate/scripts/risk_gate.py#L1-L120)
-- [journal.py:1-120](file://skills/trade-journal/scripts/journal.py#L1-L120)
-- [session.py:1-52](file://skills/market-calendar/scripts/session.py#L1-L52)
-- [notify.py:1-37](file://skills/telegram-notify/scripts/notify.py#L1-L37)
-- [test_relay.py:1-200](file://relay/test_relay.py#L1-L200)
+- [test_scripts.py:31-273](file://tests/test_scripts.py#L31-L273)
+- [test_dashboard.mjs:20-132](file://tests/test_dashboard.mjs#L20-L132)
 
 ## Architecture Overview
-The test runner uses subprocess calls to execute each script in isolation. State is isolated under a temporary directory controlled by `DESK_HOME`, ensuring deterministic results across runs.
+The Python tests use subprocess execution and temporary filesystem isolation. The Node tests import dashboard functions directly and replace HTTP/network dependencies with in-memory fakes.
 
 ```mermaid
 sequenceDiagram
@@ -163,19 +162,19 @@ sequenceDiagram
 
 **Diagram sources**
 - [test_scripts.py:11-167](file://tests/test_scripts.py#L11-L167)
-- [risk_gate.py:1-120](file://skills/risk-gate/scripts/risk_gate.py#L1-L120)
-- [journal.py:1-120](file://skills/trade-journal/scripts/journal.py#L1-L120)
-- [session.py:1-52](file://skills/market-calendar/scripts/session.py#L1-L52)
-- [notify.py:1-37](file://skills/telegram-notify/scripts/notify.py#L1-L37)
+- [risk_gate.py](file://skills/risk-gate/scripts/risk_gate.py)
+- [journal.py](file://skills/trade-journal/scripts/journal.py)
+- [session.py](file://skills/market-calendar/scripts/session.py)
+- [notify.py](file://skills/telegram-notify/scripts/notify.py)
 
 ## Detailed Component Analysis
 
-### Offline Test Runner Strategy
+### Offline Script Test Runner Strategy
 The runner performs three key isolation steps:
 
-1. **Process isolation**: Each script is invoked via `subprocess.run`, so environment variables, working directory, and process state do not leak.
-2. **Filesystem isolation**: `tempfile.mkdtemp()` creates a fresh directory tree, and `DESK_HOME` points risk gate and journal state there.
-3. **Credential removal**: The runner explicitly removes `TELEGRAM_BOT_TOKEN` from the inherited environment, forcing the notify script into its safe no-op path.
+1. **Process isolation**: Each script is invoked via `subprocess.run`, so environment variables, working directory, and process state do not leak between tests.
+2. **Filesystem isolation**: A temporary directory tree is created once and pointed to by `DESK_HOME`, ensuring deterministic risk gate and journal state.
+3. **Credential removal**: `TELEGRAM_BOT_TOKEN` is removed from the inherited environment, forcing the notify script into its safe no-op path.
 
 Helper functions simplify repeated operations:
 
@@ -184,7 +183,7 @@ Helper functions simplify repeated operations:
 | `run` | Execute a script with captured stdout/stderr and optional failure handling |
 | `gate` | Parse JSON output from the risk gate |
 | `write` | Create JSON fixture files under the temporary workspace |
-| `order` | Build a standardized long order proposal with default metadata |
+| `order` | Build a standardized long equity order proposal with default metadata |
 
 ```mermaid
 flowchart TD
@@ -199,11 +198,13 @@ flowchart TD
     AssertVetoes --> RunJournal["Run journal commands"]
     RunJournal --> RunSession["Run session clock"]
     RunSession --> RunNotify["Run Telegram notify"]
-    RunNotify --> Pass["All tests passed"]
+    RunNotify --> VerifySetup["Verify setup.py deployments"]
+    VerifySetup --> Pass["all tests passed"]
 ```
 
 **Diagram sources**
-- [test_scripts.py:11-167](file://tests/test_scripts.py#L11-L167)
+- [test_scripts.py:1-30](file://tests/test_scripts.py#L1-L30)
+- [test_scripts.py:250-273](file://tests/test_scripts.py#L250-L273)
 
 **Section sources**
 - [test_scripts.py:1-30](file://tests/test_scripts.py#L1-L30)
@@ -213,12 +214,14 @@ The risk gate evaluates multiple independent gates before approving a long entry
 
 1. Desk mode must allow new entries.
 2. Required fields must be present.
-3. Instrument characteristics must satisfy minimum price, liquidity, stop distance, and reward-to-risk thresholds.
+3. Instrument characteristics must satisfy minimum price, liquidity, stop distance, reward-to-risk thresholds, bid-ask spread, delta constraints, expiry windows, and underlying-symbol rules.
 4. The position must not already be held.
 5. Daily entry and maximum position counts must permit the trade.
 6. Sector concentration must remain within limits.
-7. Sizing must respect risk budget, position cap, gross exposure cap, and available cash.
-8. Sells of held positions are approved up to the held quantity.
+7. Sizing must respect risk budget, position cap, gross exposure cap, available cash, and regime-dependent caps.
+8. Options are sized in contracts from premium budget with additional name, daily new-option, and total-premium constraints.
+9. Sells of held positions are approved up to the held quantity.
+10. Calendar overlays can block new entries regardless of other approvals.
 
 Validation criteria used by the tests include:
 
@@ -227,7 +230,7 @@ Validation criteria used by the tests include:
 | Reward-to-risk too low | Veto with reward-to-risk reason |
 | Stop distance outside allowed range | Veto with stop-distance reason |
 | Price below minimum | Veto with minimum-price reason |
-| Low average dollar volume | Veto with liquidity reason |
+| Low average dollar volume | Veto with dollar-volume reason |
 | Missing required fields | Veto with missing-fields reason |
 | Selling without a held long | Veto unless shorting is enabled |
 | Already holding the symbol | Veto add-to-position request |
@@ -237,6 +240,15 @@ Validation criteria used by the tests include:
 | Position cap binding | Approved shares reduced and marked with `position_cap` |
 | Kill switch active | No new entries; flatten-all flag set |
 | Reduced mode | Size factor halves the risk budget |
+| Options disabled | Veto with options-disabled reason |
+| Premium per trade too high | Veto with premium-per-trade reason |
+| Total premium exceeded | Veto with total-premium reason |
+| Wide bid-ask spread | Veto with spread reason |
+| Far out-of-the-money option | Veto with delta reason |
+| Expiry too near | Veto with days-to-expiry reason |
+| Underlying not on allowed list | Veto with underlying-list reason |
+| Calendar blackout | Veto with calendar-blackout reason |
+| Gross-factor overlay | Exposure cap binds more aggressively |
 
 The audit command validates that every recorded fill corresponds to an approved order. The test expects zero breaches for matching fills and two breaches for mismatched quantities and unknown symbols.
 
@@ -252,18 +264,17 @@ flowchart TD
     PositionCheck -->|Held| VetoHeld["Veto: already held"]
     PositionCheck -->|New| LimitsCheck["Daily entries, max positions, sector limit"]
     LimitsCheck -->|Exceeded| VetoLimits["Veto: limit exceeded"]
-    LimitsCheck -->|Allowed| Size["Compute risk-sized shares"]
-    Size --> Caps["Apply position, exposure, and cash caps"]
-    Caps --> Approve["Approve final shares"]
+    LimitsCheck -->|Allowed| Size["Compute risk-sized shares or contracts"]
+    Size --> Caps["Apply position, exposure, cash, and premium caps"]
+    Caps --> Approve["Approve final shares or contracts"]
 ```
 
 **Diagram sources**
-- [risk_gate.py:80-200](file://skills/risk-gate/scripts/risk_gate.py#L80-L200)
-- [test_scripts.py:31-115](file://tests/test_scripts.py#L31-L115)
+- [risk_gate.py](file://skills/risk-gate/scripts/risk_gate.py)
+- [test_scripts.py:31-200](file://tests/test_scripts.py#L31-L200)
 
 **Section sources**
-- [risk_gate.py:1-200](file://skills/risk-gate/scripts/risk_gate.py#L1-L200)
-- [test_scripts.py:31-115](file://tests/test_scripts.py#L31-L115)
+- [test_scripts.py:31-200](file://tests/test_scripts.py#L31-L200)
 
 ### Trade Journal Operations
 The journal treats every event as append-only:
@@ -321,20 +332,21 @@ classDiagram
 ```
 
 **Diagram sources**
-- [journal.py:1-180](file://skills/trade-journal/scripts/journal.py#L1-L180)
+- [journal.py](file://skills/trade-journal/scripts/journal.py)
+- [test_scripts.py:220-243](file://tests/test_scripts.py#L220-L243)
 
 **Section sources**
-- [journal.py:1-180](file://skills/trade-journal/scripts/journal.py#L1-L180)
-- [test_scripts.py:136-153](file://tests/test_scripts.py#L136-L153)
+- [test_scripts.py:220-243](file://tests/test_scripts.py#L220-L243)
 
 ### Market Session Calculations
-The session clock computes phase, holiday status, half-day behavior, and competition-window membership. Tests cover:
+The session clock computes phase, holiday status, half-day behavior, pre-holiday flags, competition-window membership, and trading-date normalization. Tests cover:
 
 - Open phase with correct minutes-since-open calculation
 - Weekend closed reason
 - Thanksgiving as a non-trading day
 - Half-day close and last-session flag
 - After-close phase after market hours
+- Pre-holiday detection for the day before Thanksgiving
 - Correct trading-date normalization from any timezone input
 
 ```mermaid
@@ -354,130 +366,243 @@ flowchart TD
 ```
 
 **Diagram sources**
-- [session.py:1-52](file://skills/market-calendar/scripts/session.py#L1-L52)
-- [test_scripts.py:117-134](file://tests/test_scripts.py#L117-L134)
+- [session.py](file://skills/market-calendar/scripts/session.py)
+- [test_scripts.py:204-219](file://tests/test_scripts.py#L204-L219)
 
 **Section sources**
-- [session.py:1-52](file://skills/market-calendar/scripts/session.py#L1-L52)
-- [test_scripts.py:117-134](file://tests/test_scripts.py#L117-L134)
+- [test_scripts.py:204-219](file://tests/test_scripts.py#L204-L219)
 
-### Telegram Relay Message Processing
+### Telegram Notification Fallback
 The notify script is intentionally resilient: it prints a “not sent” message when credentials are missing and never raises an exception that would break a trading run. The test verifies this behavior by removing `TELEGRAM_BOT_TOKEN` from the environment.
 
-For more complex routing, the relay test suite mocks:
+**Section sources**
+- [test_scripts.py:245-247](file://tests/test_scripts.py#L245-L247)
+- [notify.py](file://skills/telegram-notify/scripts/notify.py)
 
-| External Service | Mock Strategy |
+### Dashboard Acceptance Tests
+The Node.js test suite validates the dashboard pipeline by importing `summarizeSession`, `assemble`, `createDeskService`, and `createHandler` directly from the implementation. It does not start a web server or connect to real services.
+
+Key test categories:
+
+| Category | What Is Verified |
 |---|---|
-| Google Cloud Firestore | In-memory dictionary with fake `Client`, `CollectionReference`, and `DocumentReference` objects |
-| Telegram HTTP API | Fake POST responses recording sent messages |
-| Qoder HTTP API | Fake POST/GET handlers recording events and supporting pagination |
-| Request library | `requests.post` and `requests.get` replaced with fake implementations |
+| Number parsing | Null, undefined, empty string, NaN, and Infinity become unavailable; string zero stays zero |
+| Broker identification | Only the exact paper account and confirmed account-list response produce broker data |
+| Security filtering | Live-account tools and order mutations are excluded from financial summaries |
+| Broker error handling | Failed results and unknown statuses are not treated as successful empty snapshots |
+| Position lifecycle | Latest verified empty positions clear older holdings |
+| Financial semantics | Realized P&L, day P&L, and unrealized P&L are not invented from incomplete data |
+| Order history | Unknown statuses remain raw; partial pagination is flagged; filtered queries preserve previously observed orders |
+| Redaction | Raw tool arguments, model thinking, bearer tokens, and secret-bearing JSON are removed from logs and summaries |
+| Drawdown observation | Only equity at or before the broker observation is used |
+| Journal timestamps | Invalid timestamps are skipped while valid ones remain |
+| Log truncation | Long logs are truncated but retain first and last entries |
+| Cloud transport | Requests fail before network access without making calls |
+| Handler identity | Unauthenticated requests receive 401; malformed context receives 403; writes receive 405; invalid URLs receive 404 |
+| Site isolation | Another site context cannot read challenge data |
+| Concurrency | Concurrent dashboard requests share one refresh and cached responses |
+| Failure resilience | Upstream failures preserve stale timestamps and avoid leaking errors |
+| Retry behavior | Missing session-log cache entries are retried after partial failure |
 
 ```mermaid
 sequenceDiagram
-    participant Client as "Telegram/Qoder Caller"
-    participant Relay as "relay/main.py"
-    participant FakeStore as "In-memory Firestore"
-    participant FakeTG as "Fake Telegram"
-    participant FakeQ as "Fake Qoder"
+    participant Test as "test_dashboard.mjs"
+    participant Desk as "desk.mjs"
+    participant Handler as "handler.mjs"
+    participant Cloud as "cloud-agents.mjs"
+    participant FakeHTTP as "Fake fetch/request"
 
-    Client->>Relay: POST /telegram
-    Relay->>Relay: Verify secret and chat ownership
-    Relay->>FakeQ: POST session events
-    FakeQ-->>Relay: Acknowledge event
-    Relay->>FakeStore: Update cursor
-    Relay->>FakeTG: Send message if needed
+    Test->>Desk: summarizeSession + assemble
+    Desk->>FakeHTTP: Fetch sessions/events (mocked)
+    FakeHTTP-->>Desk: Event pages
+    Desk-->>Test: Summarized dashboard
 
-    Client->>Relay: POST /qoder
-    Relay->>Relay: Verify signature and timestamp
-    Relay->>FakeStore: Load cursor
-    Relay->>FakeQ: GET paginated events
-    FakeQ-->>Relay: Event pages
-    Relay->>FakeTG: Forward agent messages
+    Test->>Handler: Request with x-qoder-user-context
+    Handler->>Cloud: Identity verification
+    Cloud-->>Handler: Reject or accept
+    Handler-->>Test: 401/403/405/404 or success
+
+    Test->>Desk: createDeskService.get()
+    Desk->>FakeHTTP: Refresh once per call group
+    FakeHTTP-->>Desk: Stale or fresh data
+    Desk-->>Test: Cached dashboard
 ```
 
 **Diagram sources**
-- [test_relay.py:1-200](file://relay/test_relay.py#L1-L200)
-- [main.py](file://relay/main.py)
+- [test_dashboard.mjs:1-132](file://tests/test_dashboard.mjs#L1-L132)
+- [desk.mjs](file://functions/desk.mjs)
+- [handler.mjs](file://functions/handler.mjs)
+- [cloud-agents.mjs](file://functions/cloud-agents.mjs)
 
 **Section sources**
-- [notify.py:1-37](file://skills/telegram-notify/scripts/notify.py#L1-L37)
-- [test_scripts.py:154-167](file://tests/test_scripts.py#L154-L167)
-- [test_relay.py:1-200](file://relay/test_relay.py#L1-L200)
+- [test_dashboard.mjs:20-132](file://tests/test_dashboard.mjs#L20-L132)
 
-## Dependency Analysis
-The test suite has clear layering and minimal coupling:
+### Acceptance Log Format
+The acceptance CSV records manual or hybrid checks that cannot be fully automated in this repository. Columns include:
 
-| Dependency Direction | Meaning |
+| Column | Meaning |
 |---|---|
-| `test_scripts.py` → `risk_gate.py` | Validates CLI arguments, JSON output, and state persistence |
-| `test_scripts.py` → `journal.py` | Validates append-only logs, metrics, and generated HTML |
-| `test_scripts.py` → `session.py` | Validates timezone-aware market clock |
-| `test_scripts.py` → `notify.py` | Validates graceful degradation without credentials |
-| `test_relay.py` → `main.py` | Replaces all real dependencies and asserts endpoint behavior |
-| `test_relay.py` → fake Firestore | Avoids GCP dependency |
-| `test_relay.py` → fake HTTP | Avoids Telegram and Qoder network calls |
+| Layer | Environment category such as Control plane, Browser, Local, Hosted runtime, Assets, Visual, or Isolation |
+| Check | Human-readable description of the acceptance step |
+| Status | `passed`, `pending`, or another outcome marker |
+| Target release or artifact | Commit, URL, service endpoint, or related identifier |
+| Time UTC | Timestamp of the acceptance run |
+| Evidence or blocker | Result details, expected behaviors, known limitations, or blockers |
 
-```mermaid
-graph LR
-    TestScripts["tests/test_scripts.py"]
-    TestRelay["relay/test_relay.py"]
-    RiskGate["risk_gate.py"]
-    Journal["journal.py"]
-    Session["session.py"]
-    Notify["notify.py"]
-    RelayMain["relay/main.py"]
-    FakeFirestore["Fake Firestore"]
-    FakeHTTP["Fake HTTP"]
-
-    TestScripts --> RiskGate
-    TestScripts --> Journal
-    TestScripts --> Session
-    TestScripts --> Notify
-    TestRelay --> RelayMain
-    TestRelay --> FakeFirestore
-    TestRelay --> FakeHTTP
-```
-
-**Diagram sources**
-- [test_scripts.py:1-167](file://tests/test_scripts.py#L1-L167)
-- [test_relay.py:1-200](file://relay/test_relay.py#L1-L200)
+Example rows show published control-plane operations, local build passes, browser programmatic checks, credential scanning results, and pending items that require authenticated hosted environments or native pointer validation.
 
 **Section sources**
-- [test_scripts.py:1-167](file://tests/test_scripts.py#L1-L167)
-- [test_relay.py:1-200](file://relay/test_relay.py#L1-L200)
+- [dashboard-acceptance.csv:1-27](file://tests/dashboard-acceptance.csv#L1-L27)
+
+## Test Data Management
+The suite uses deterministic fixtures rather than live data.
+
+### Portfolio and Order Fixtures
+Equity portfolios are written as JSON objects containing equity, cash, and positions. Orders are built through the `order` helper, which supplies defaults for side, setup, thesis, invalidation, and average dollar volume. Option orders add `is_option`, `bid`, `ask`, `delta`, `open_interest`, and `underlying_price`.
+
+Examples covered by tests:
+
+| Fixture Type | Purpose |
+|---|---|
+| Empty portfolio | Exercise initial NORMAL mode and full risk budget |
+| Partially filled portfolio | Exercise regime-dependent exposure caps |
+| Full Tech sector portfolio | Exercise sector concentration limits |
+| Held positions with sell orders | Exercise sell-side approval capped at held quantity |
+| Option orders with varying premiums | Exercise contract sizing, name caps, daily new-option limits, and total premium |
+| Disabled-options configuration | Exercise options-disabled veto via overridden `risk_limits.json` |
+
+### Journal Fixtures
+The journal tests create real filesystem state under `DESK_HOME`:
+
+- One decision with structured conviction data
+- One buy fill
+- Three equity snapshots spanning growth and drawdown
+- Generated HTML dashboard output
+- Per-day query result
+
+### Session Fixtures
+The session tests pass explicit ISO timestamps with offsets to exercise:
+
+- Normal trading-day open phase
+- Weekend closed state
+- Half-day close
+- After-close phase
+- Pre-holiday detection
+
+### Dashboard Fixtures
+The dashboard tests construct synthetic event sequences using `pair`, `verified`, and `summary`. Events simulate:
+
+- Account listing and cash information
+- Position lists
+- Order history with pagination
+- Tool-use events
+- Model thinking and messages
+- Journal decisions with mixed timestamp validity
+- Long log streams
+
+These fixtures ensure deterministic behavior without connecting to Moomoo, Qoder, Firestore, or any production API.
+
+**Section sources**
+- [test_scripts.py:31-247](file://tests/test_scripts.py#L31-L247)
+- [test_dashboard.mjs:6-18](file://tests/test_dashboard.mjs#L6-L18)
+
+## Validation Criteria
+The suite enforces several classes of invariants.
+
+### Risk Gate Invariants
+- Fresh state starts in NORMAL mode with new entries allowed.
+- Position sizing respects risk budget, maximum position percentage, gross exposure, and cash.
+- Veto reasons identify the first failing constraint.
+- Regime caps reduce allowable gross exposure.
+- Sells of held positions are approved up to the held quantity.
+- Four daily stop-outs halt trading for the day and reset the next day.
+- Daily loss halts trigger HALT_DAY.
+- Peak drawdown triggers REDUCED mode with a size factor.
+- Larger peak drawdown triggers KILLED mode until resume.
+- Pause transitions override normal mode.
+- Calendar blackouts veto new entries.
+- Audit mismatches return nonzero exit codes with breach details.
+
+### Journal Invariants
+- Final equity equals the last recorded equity snapshot.
+- Fill count matches recorded fills.
+- Maximum drawdown is computed from equity snapshots.
+- Dashboard HTML contains escaped user text and SVG polyline elements.
+- Per-day queries return both decisions and fills.
+
+### Dashboard Invariants
+- Invalid numbers become unavailable without creating false zeros.
+- Broker data requires exact account identification.
+- Live-account tools and order mutations are excluded from financial data.
+- Failed broker results do not produce successful empty snapshots.
+- Latest verified empty positions clear earlier holdings.
+- Financial metrics are derived only from observed data.
+- Unknown order statuses remain raw and paginated history is marked partial.
+- Logs redact secrets, tokens, raw tool arguments, and model reasoning.
+- Invalid journal timestamps are skipped.
+- Cloud transport rejects requests before network access.
+- Handler rejects unauthenticated, malformed, write, and invalid requests.
+- Alternate site contexts cannot read challenge data.
+- Concurrent dashboard requests share one refresh.
+- Upstream failures preserve stale timestamps.
+- Missing session-log cache entries are retried.
+
+### Deployment Configuration Invariants
+- Scanner and checker deployments use the `desk-lead` agent.
+- Cron schedules target November 20 across all hours in the specified range.
+- Scheduled minutes are unique and exclude prohibited intervals.
+- All expected deployment names are present.
+
+**Section sources**
+- [test_scripts.py:31-273](file://tests/test_scripts.py#L31-L273)
+- [test_dashboard.mjs:20-132](file://tests/test_dashboard.mjs#L20-L132)
 
 ## Performance Considerations
-The offline tests are designed for speed and determinism rather than load testing:
+The offline tests prioritize determinism and reliability over load testing:
 
-- Subprocess invocation avoids shared interpreter state between scripts.
+- Subprocess invocation avoids shared interpreter state between Python scripts.
 - Temporary directories prevent filesystem pollution.
 - No real network calls occur in the script-level tests.
-- The relay tests use small in-memory collections and tiny page sizes to exercise pagination quickly.
-- JSON fixtures are constructed inline, avoiding expensive I/O.
+- Dashboard tests import functions directly and mock HTTP/fetch behavior.
+- Event sequences are small and constructed inline.
+- Concurrency tests assert that duplicate refreshes are deduplicated.
+- Stale-cache tests assert that upstream failures do not repeatedly call the network.
 
 Optimization opportunities include:
 
 - Reusing fixture objects where construction cost matters.
 - Grouping related assertions to reduce subprocess overhead.
-- Using parameterized test frameworks such as `pytest` if the suite grows beyond manual `assert` statements.
+- Using parameterized test frameworks if either suite grows beyond manual assertions.
+- Extracting shared event factories for complex dashboard scenarios.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
 
-### Common Test Failures and Fixes
+### Common Python Test Failures and Fixes
 
 | Symptom | Likely Cause | Diagnostic Step | Fix |
 |---|---|---|---|
-| Risk gate returns unexpected veto | Portfolio or order fixture is incomplete | Print the approved/vetoed JSON from the failing assertion | Add missing fields such as `thesis`, `invalidation`, `setup`, or `sector` |
+| Risk gate returns unexpected veto | Portfolio or order fixture is incomplete | Print the approved/vetoed JSON from the failing assertion | Add missing fields such as `thesis`, `invalidation`, `setup`, `sector`, `bid`, `ask`, `delta`, or `underlying_price` |
 | Risk gate rejects sells | Symbol is not held or shorting is disabled | Check existing positions and expected held quantity | Ensure portfolio contains the target position |
 | Journal metrics show wrong drawdown | Equity snapshots are missing or out of order | Inspect `equity.csv` under the temporary `DESK_HOME` | Record enough snapshots so the closing value reflects the intended drawdown |
 | Dashboard lacks chart elements | Fewer than two equity points | Add multiple equity snapshots | Include at least two values |
 | Session phase is wrong | Timezone offset does not match New York expectations | Verify ISO timestamp includes correct offset | Use explicit `-05:00` or `-04:00` timestamps |
 | Telegram notify raises an error | Credentials accidentally inherited from environment | Check whether `TELEGRAM_BOT_TOKEN` exists | Let the runner remove it or run in a clean environment |
-| Relay test imports fail | Fake modules were not installed before import | Ensure fake modules replace `google.cloud.firestore` and `requests` | Move module replacement before importing `main` |
-| Relay webhook rejected | Secret, chat ID, signature, or timestamp mismatch | Inspect fake request headers and stored cursor | Match the hardcoded secret and chat ID used by the test helpers |
+| Audit fails unexpectedly | Fill quantity or symbol does not match approval | Inspect approved and fills fixtures | Align fill `qty` and `symbol` with the corresponding approval |
+| Setup deployment test fails | Cron schedule or agent name changed | Inspect `setup.py` DEPLOYMENTS | Match the expected agent, month, day, weekday, and minute patterns |
+
+### Common Dashboard Test Failures and Fixes
+
+| Symptom | Likely Cause | Diagnostic Step | Fix |
+|---|---|---|---|
+| Broker data appears for wrong account | Test did not include the exact paper account or account-list confirmation | Inspect the simulated events and `acc_id` | Add `sim_trade_account_list` with the correct account |
+| Financial metrics contain invented P&L | Test assumed realized, day, or unrealized P&L from incomplete data | Check which broker events were included | Remove assumptions about missing P&L fields |
+| Secrets appear in logs | Tool argument, model thinking, or order note contains sensitive data | Inspect `s.logs` or assembled dashboard JSON | Redact secrets in test fixtures or verify the cleaner removes them |
+| Cloud transport makes real requests | Fake fetch was not installed correctly | Count fake calls or inspect error output | Ensure `fetchImpl` or request replacement is applied before the first request |
+| Handler accepts unauthorized requests | Identity header or site context is malformed | Inspect request headers and context payload | Use a properly base64url-encoded context with matching `site_id` |
+| Stale cache is lost after failure | Service replaced fetchedAt on error | Inspect assembled dashboard fields | Preserve the original `fetchedAt` when upstream retrieval fails |
+| Concurrent requests refresh twice | Caching is not sharing the refresh promise | Inspect call counter | Ensure `get()` returns the same cached dashboard for concurrent calls |
 
 ### Debugging Techniques
 
@@ -485,73 +610,70 @@ Optimization opportunities include:
 2. **Print intermediate JSON**: Call `gate("check", ...)` and inspect the returned dictionary before assertions.
 3. **List temporary state**: Under the temporary `DESK_HOME`, inspect `state/risk_state.json`, `journal/equity.csv`, and per-day JSONL files.
 4. **Pin timestamps**: Always pass `--date` to the risk gate and `--now` to the session script to avoid system-clock drift.
-5. **Isolate relay failures**: Temporarily disable pagination or queueing logic in the relay test to identify whether the issue is signature verification, event replay, or message forwarding.
+5. **Isolate dashboard failures**: Temporarily disable pagination or queueing logic in the event sequence to identify whether the issue is signature verification, event replay, or message forwarding.
 6. **Use deterministic environments**: Clear `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and other network-related environment variables before running tests.
+7. **Trace fake calls**: For dashboard tests, increment counters inside fake request handlers to verify how many times and in what order dependencies are called.
+8. **Validate acceptance records**: Treat `pending` acceptance rows as known gaps rather than failures; they indicate checks that require authenticated hosted environments or native pointer capabilities.
 
 **Section sources**
 - [test_scripts.py:11-30](file://tests/test_scripts.py#L11-L30)
-- [test_scripts.py:154-167](file://tests/test_scripts.py#L154-L167)
-- [test_relay.py:1-60](file://relay/test_relay.py#L1-L60)
+- [test_scripts.py:245-273](file://tests/test_scripts.py#L245-L273)
+- [test_dashboard.mjs:80-132](file://tests/test_dashboard.mjs#L80-L132)
+
+## Extending the Suite
+Follow these patterns when adding tests:
+
+### Adding a Risk Gate Scenario
+1. Create a portfolio fixture representing the desired book state.
+2. Build order(s) using `order` or an option helper.
+3. Invoke `gate("check", ...)` with the appropriate regime and date.
+4. Assert both approved outcomes and veto reasons.
+5. If state changes matter, persist state using `record` or `pause`/`resume` before the next check.
+
+### Adding a Journal Scenario
+1. Use the journal CLI through `run(JOURNAL, ...)`.
+2. Write decisions, fills, and equity snapshots in the intended chronological order.
+3. Assert metrics and generated outputs rather than only success messages.
+4. Keep user text deterministic so dashboard escaping remains predictable.
+
+### Adding a Session Scenario
+1. Construct an ISO timestamp with an explicit offset.
+2. Assert phase, trading date, half-day flags, and closed reasons together.
+3. Avoid relying on the current system time.
+
+### Adding a Dashboard Scenario
+1. Construct event pairs using `pair` or extend the helper for domain-specific tools.
+2. Include `verified()` when broker data is relevant.
+3. Assert structured summary fields rather than rendered HTML.
+4. Mock network behavior through `request`, `fetchImpl`, or fake HTTP implementations.
+5. Cover passing, failing, partial, and idempotent paths.
+
+### Adding an Acceptance Entry
+1. Choose the most appropriate layer.
+2. Describe the check clearly.
+3. Record a target artifact or URL.
+4. Capture evidence or explain why the check is pending.
+5. Update the status only after reproducible evidence exists.
+
+### Best Practices for Reliability
+- Inject deterministic inputs instead of reading global state.
+- Prefer parsed JSON assertions over string matching.
+- Mock external dependencies explicitly.
+- Keep timestamps explicit.
+- Fail loudly with descriptive assertions.
+- Cover both passing and failing cases for each rule.
+- Do not mix unrelated features in a single test function.
+- Treat acceptance logs as evidence, not substitutes for automated assertions.
+
+**Section sources**
+- [test_scripts.py:11-30](file://tests/test_scripts.py#L11-L30)
+- [test_scripts.py:31-273](file://tests/test_scripts.py#L31-L273)
+- [test_dashboard.mjs:6-18](file://tests/test_dashboard.mjs#L6-L18)
+- [dashboard-acceptance.csv:1-27](file://tests/dashboard-acceptance.csv#L1-L27)
 
 ## Conclusion
-The testing framework provides comprehensive offline coverage for the trading desk’s core logic. It isolates business rules from external systems by using subprocess execution, temporary filesystem state, explicit timestamps, and carefully constructed fixtures. The risk gate tests validate safety-critical approval and sizing logic, the journal tests validate append-only integrity and derived metrics, the session tests validate timezone-aware market timing, and the relay tests validate secure webhook routing with fully mocked infrastructure.
+The testing framework provides comprehensive offline coverage for the trading desk’s core logic and dashboard pipeline. Python tests isolate business rules from external systems by using subprocess execution, temporary filesystem state, explicit timestamps, and carefully constructed fixtures. Node tests isolate dashboard assembly, security filtering, identity handling, and caching behavior behind mocked HTTP interfaces. The acceptance CSV records hybrid checks that require browser, hosted, or native environments.
 
-Extending the suite should follow the same patterns: inject deterministic inputs, assert structured outputs, isolate filesystem state, mock external dependencies, and avoid reliance on clocks, networks, or mutable global state.
+Extending the suite should follow the established patterns: inject deterministic inputs, assert structured outputs, isolate filesystem and network state, mock external dependencies, avoid clocks and mutable globals, and keep acceptance evidence separate from automated assertions. This keeps the suite reliable across environments while still documenting operational reality.
 
 [No sources needed since this section summarizes without analyzing specific files]
-
-## Appendices
-
-### How to Run the Test Suite
-Run the script-level tests:
-
-```bash
-python3 tests/test_scripts.py
-```
-
-Expected outcome:
-
-- All assertions pass
-- Final line prints `all tests passed`
-
-Run the relay tests:
-
-```bash
-python3 relay/test_relay.py
-```
-
-Expected outcome:
-
-- All relay assertions pass
-- No real network requests are made
-- Firestore state remains in memory only
-
-**Section sources**
-- [README.md:7-12](file://README.md#L7-L12)
-- [test_scripts.py:1-10](file://tests/test_scripts.py#L1-L10)
-- [test_relay.py:1-10](file://relay/test_relay.py#L1-L10)
-
-### Interpreting Results
-- A nonzero exit code means a subprocess failed or an assertion failed.
-- Risk gate veto reasons explain why an order was rejected.
-- Journal metrics provide performance summaries based on recorded equity snapshots.
-- Session output shows exact phase, trading date, and competition-window membership.
-- Telegram notify output indicates whether a message was skipped due to missing credentials.
-
-**Section sources**
-- [test_scripts.py:11-167](file://tests/test_scripts.py#L11-L167)
-
-### Extending Tests for New Functionality
-Follow these patterns:
-
-1. **Add a helper**: If a repeated operation appears more than twice, create a helper like `order`, `write`, or `sess`.
-2. **Inject fixtures**: Write JSON objects to the temporary directory instead of relying on global files.
-3. **Assert structured output**: Prefer parsing JSON and asserting keys over printing strings.
-4. **Mock external dependencies**: Replace network calls, databases, or third-party libraries with simple in-memory objects.
-5. **Keep timestamps deterministic**: Use `--date` and `--now` arguments.
-6. **Fail loudly**: Use explicit assertions so failures clearly identify the violated invariant.
-7. **Cover edge cases**: For each rule, add at least one passing case and one failing case.
-
-**Section sources**
-- [test_scripts.py:11-30](file://tests/test_scripts.py#L11-L30)
-- [test_relay.py:1-100](file://relay/test_relay.py#L1-L100)

@@ -5,7 +5,9 @@ scope:
     - skills/
 source_files: []
 depends_on: []
-related_to: []
+related_to:
+    - path: relay_service
+      reason: The deleted relay/ service was the Telegram↔Qoder Cloud Agents bridge that invoked desk skill scripts (session, risk-gate, journal) from skills/.
 kk_module_id: 98b1ff35-9e26-42c6-8916-fd45edc5a8c4
 kk_ordinal: 1
 kk_cards:

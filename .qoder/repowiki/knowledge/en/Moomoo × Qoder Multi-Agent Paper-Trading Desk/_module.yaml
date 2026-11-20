@@ -28,22 +28,26 @@ kk_cards:
         title: Moomoo × Qoder Multi-Agent Paper-Trading Desk
     build_system:
         id: ddb6a2b9-ce31-45ae-86cd-04b93e24e070
-        title: "Build & Deployment: setup.py Agent Provisioning + relay Dockerfile"
+        title: Qoder Cloud Agent Provisioning via setup.py (relay removed)
     configuration_system:
         id: 93aa8881-ca71-430e-9f3e-ea38111e7b7f
         title: Environment-Driven Configuration with JSON Policy Files
     dependency_management:
         id: 59deb431-5374-43f8-a979-aa1d57477286
-        title: Python Dependency Management via setup.py and relay/requirements.txt
+        title: Python Dependency Management via setup.py and stdlib-only skills
     error_handling:
         id: aac3e1a7-85ae-4444-b5ef-21e25b9bb8ca
-        title: Error Handling in the Paper-Trading Desk (Relay, Skills, Tests)
+        title: Error Handling in the Paper-Trading Desk (Skills, Dashboard, Tests)
+    frontend_style:
+        id: 39d65a5d-5d3a-4be6-a2c4-de597a988e6c
+        title: Wan's Assets Dashboard — CSS Variables, Dual Theme, and Qoder Brand Tokens
     logging_system:
         id: cf2f1a55-85c2-47a5-875d-63790d54f228
-        title: Standard Python `logging` in the Telegram Relay Service
+        title: No Central Python Logger — Stdout Console Logging and File-Based Decision Logs
 kk_repo_cards:
     - build_system
     - configuration_system
     - dependency_management
     - error_handling
+    - frontend_style
     - logging_system

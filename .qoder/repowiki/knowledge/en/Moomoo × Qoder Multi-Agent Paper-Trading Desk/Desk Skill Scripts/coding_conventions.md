@@ -1,4 +1,4 @@
 - Each skill exposes its interface declaratively in a YAML front-matter block at the top of `SKILL.md` followed by a command table documenting every CLI flag and its intended invocation point.
-- Scripts accept positional subcommands (e.g. `status`, `check`, `record`, `audit`, `decision`, `fill`, `equity`, `metrics`) parsed from `sys.argv` rather than using argparse subparsers.
+- Scripts accept positional arguments parsed from `sys.argv` rather than using argparse subparsers.
 - External failures (network errors, missing env vars, I/O) are logged and converted into a non-zero exit code or a graceful no-op instead of raising, so the calling agent can continue.
 - State and logs are persisted as JSON/JSONL/CSV files under `$DESK_HOME` rather than in memory or a database, making the skills filesystem-based and session-surviving.
