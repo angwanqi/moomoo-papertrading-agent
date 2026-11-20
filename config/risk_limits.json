@@ -3,20 +3,69 @@
   "risk_per_trade_pct": 1.0,
   "max_position_pct": 15,
   "max_positions": 6,
-  "max_per_sector": 2,
-  "max_new_entries_per_day": 3,
-  "gross_exposure_pct": {"risk_on": 90, "neutral": 50, "risk_off": 0},
+  "max_per_sector": 5,
+  "max_new_entries_per_day": 6,
+  "gross_exposure_pct": {
+    "risk_on": 95,
+    "neutral": 75,
+    "risk_off": 70
+  },
   "min_price": 10,
   "min_avg_dollar_volume": 50000000,
   "min_stop_pct": 1.5,
   "max_stop_pct": 8,
-  "min_reward_risk": 2.0,
+  "min_reward_risk": 1.5,
   "daily_loss_halt_pct": 2.5,
-  "max_stopouts_per_day": 3,
+  "max_stopouts_per_day": 4,
   "drawdown_reduce_pct": 5,
   "reduce_factor": 0.5,
   "drawdown_kill_pct": 8,
   "allow_short": false,
-  "allow_options": false,
-  "allow_leveraged_etfs": false
+  "allow_options": true,
+  "allow_leveraged_etfs": false,
+  "options": {
+    "underlyings": [
+      "NVDA",
+      "AMD",
+      "AVGO",
+      "MU",
+      "TSM",
+      "MSFT",
+      "AAPL",
+      "GOOGL",
+      "META",
+      "AMZN",
+      "NFLX",
+      "TSLA",
+      "ORCL",
+      "CRM",
+      "PLTR",
+      "QQQ",
+      "SMH"
+    ],
+    "max_premium_per_trade_usd": 1500,
+    "max_total_premium_usd": 5000,
+    "max_positions": 4,
+    "max_new_per_day": 3,
+    "min_days_to_expiry": 21,
+    "min_abs_delta": 0.3,
+    "max_abs_delta": 0.7,
+    "min_open_interest": 500,
+    "max_spread_pct": 10,
+    "min_premium": 0.5,
+    "stop_loss_pct": 50,
+    "profit_target_pct": 100,
+    "max_name_notional_pct": 40,
+    "exit_by_date": "2026-11-25"
+  },
+  "calendar_overlays": {
+    "2026-11-25": {
+      "no_new_entries": true,
+      "gross_factor": 0.5
+    },
+    "2026-11-27": {
+      "no_new_entries": true,
+      "gross_factor": 0.5
+    }
+  }
 }

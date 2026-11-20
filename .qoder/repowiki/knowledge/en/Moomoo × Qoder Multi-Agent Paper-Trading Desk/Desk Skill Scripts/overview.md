@@ -1,0 +1,1 @@
+Python CLI skill scripts that give a trading agent deterministic market-session awareness, pre-trade risk gating, Telegram notifications, and an append-only trade journal.

@@ -16,3 +16,14 @@ venv/
 *.html
 !skills/**/*.html
 .DS_Store
+
+# Local mirror of the cloud desk (tools/desk_sync.py)
+data/
+
+# Local dashboard runtime and generated private snapshot
+/tools/.runtime/
+/functions/desk-config.json
+/functions/desk-seed.json
+/web/snapshot.json
+/dist/
+!web/index.html

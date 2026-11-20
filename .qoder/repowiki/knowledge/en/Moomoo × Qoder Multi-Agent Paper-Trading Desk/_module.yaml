@@ -1,0 +1,49 @@
+schema_version: 1
+module_path: root
+title: Moomoo × Qoder Multi-Agent Paper-Trading Desk
+scope:
+    - README.md
+    - STRATEGY.md
+    - setup.py
+    - .gitignore
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 54383a71-6505-4743-9ee9-9b2a10d16f90
+kk_cards:
+    architecture_design:
+        id: 2fe13c0c-2e74-4b8d-98d7-58b4d9acdb5d
+        title: Moomoo × Qoder Multi-Agent Paper-Trading Desk
+    coding_conventions:
+        id: 527ee9c5-5fb1-466f-ae96-c51d90d17f32
+        title: Moomoo × Qoder Multi-Agent Paper-Trading Desk
+    overview:
+        id: df328799-f44d-459a-b705-88ea0954eda2
+        title: Moomoo × Qoder Multi-Agent Paper-Trading Desk
+    tech_stack:
+        id: d97c25fd-7e56-49cb-87f7-b347d311ec64
+        title: Moomoo × Qoder Multi-Agent Paper-Trading Desk
+    unique_setup_and_commands:
+        id: 63038aa9-6686-4432-a078-1cbd4a7f8ce0
+        title: Moomoo × Qoder Multi-Agent Paper-Trading Desk
+    build_system:
+        id: ddb6a2b9-ce31-45ae-86cd-04b93e24e070
+        title: "Build & Deployment: setup.py Agent Provisioning + relay Dockerfile"
+    configuration_system:
+        id: 93aa8881-ca71-430e-9f3e-ea38111e7b7f
+        title: Environment-Driven Configuration with JSON Policy Files
+    dependency_management:
+        id: 59deb431-5374-43f8-a979-aa1d57477286
+        title: Python Dependency Management via setup.py and relay/requirements.txt
+    error_handling:
+        id: aac3e1a7-85ae-4444-b5ef-21e25b9bb8ca
+        title: Error Handling in the Paper-Trading Desk (Relay, Skills, Tests)
+    logging_system:
+        id: cf2f1a55-85c2-47a5-875d-63790d54f228
+        title: Standard Python `logging` in the Telegram Relay Service
+kk_repo_cards:
+    - build_system
+    - configuration_system
+    - dependency_management
+    - error_handling
+    - logging_system

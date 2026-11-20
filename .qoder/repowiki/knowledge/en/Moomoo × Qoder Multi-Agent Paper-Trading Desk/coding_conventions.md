@@ -1,0 +1,4 @@
+- Strategy rules live in `STRATEGY.md` and are mirrored verbatim into agent prompts and enforced in code by the risk-gate skill rather than computed by models.
+- Agent roles are split by separate prompt files under `prompts/`, with `_shared.md` appended to every agent to enforce common constraints.
+- Deterministic checks (position sizing, daily-loss halt, kill switch, exposure caps) are implemented as Python skills mounted into agents instead of being asked of the LLM.
+- All user-visible state (trade journal, equity snapshots, metrics, dashboard) is persisted in the shared memory store under `/data/.qoder/awareness/desk` so it survives across agent sessions.

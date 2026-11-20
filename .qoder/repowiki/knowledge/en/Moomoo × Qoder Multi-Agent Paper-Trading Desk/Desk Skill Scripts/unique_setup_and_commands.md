@@ -1,0 +1,1 @@
+Each skill is run directly with `python3 scripts/<script>.py <command> ...`; `telegram-notify` requires `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` to be set in the environment, otherwise it exits 0 after printing a notice. Persisted state lives under `$DESK_HOME/state` and `$DESK_HOME/journal`.

@@ -1,0 +1,1 @@
+Pure Python 3 standard-library CLIs (no third-party packages); JSON/JSONL for inter-process contracts; one skill writes a self-contained HTML dashboard via `trade-journal`. Telegram integration uses the `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` environment variables.

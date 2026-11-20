@@ -1,0 +1,1 @@
+Markdown role-play prompts that define each autonomous paper-trading desk agent's responsibilities, procedures, and shared constraints.

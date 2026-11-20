@@ -1,0 +1,1 @@
+Qoder Cloud Agents (agents, skills, sessions, cron), Google Cloud Run (Telegram relay), Firestore-backed memory store, Moomoo MCP for paper trading, Telegram Bot API, Python CLI skills.

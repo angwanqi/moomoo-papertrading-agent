@@ -3,20 +3,18 @@
 
   python3 setup.py --dry-run     print every request, call nothing
   python3 setup.py               create anything not yet recorded in ids.json
-  python3 setup.py --update      also push current prompts/tools to existing agents
+  python3 setup.py --update      also push current prompts/tools to existing agents and
+                                 repoint the deployments at the new agent versions
 
 Environment variables:
   QODER_PAT            personal access token (required unless --dry-run)
   MOOMOO_MCP_URL       URL of the competition's Moomoo MCP server
   MOOMOO_MCP_TOKEN     optional bearer token for it (stored in a Qoder vault)
-  MOOMOO_TOOLS         optional comma list of ALL Moomoo MCP tool names (from PREFLIGHT)
-  MOOMOO_ORDER_TOOLS   optional comma list of the order-changing ones (place/modify/cancel)
-  TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   optional, for notifications
+  TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   optional, for Telegram notifications
   MODEL_LEAD           default "ultimate"   (desk-lead, advisor, reviewer)
-  MODEL_WORKER         default "auto"       (scouts, trader, concierge)
+  MODEL_WORKER         default "auto"       (scouts, trader)
 
-Written from Qoder's public API docs. It has not been run against a live account:
-use --dry-run first and read the payloads.
+To reuse an existing vault, put {"vault": "vault_..."} in ids.json before the first run.
 """
 import io
 import json
@@ -33,15 +31,16 @@ PAT = os.environ.get("QODER_PAT", "")
 MODEL_LEAD = os.environ.get("MODEL_LEAD", "ultimate")
 MODEL_WORKER = os.environ.get("MODEL_WORKER", "auto")
 MCP_URL = os.environ.get("MOOMOO_MCP_URL", "")
-DESK_HOME = "/data/.qoder/awareness/desk"
+DESK_HOME = "/mnt/memory/trading-desk-state/desk"
 TZ = "America/New_York"
 
 
-def split(name):
-    return [t.strip() for t in os.environ.get(name, "").split(",") if t.strip()]
-
-
-MOOMOO_TOOLS, ORDER_TOOLS = split("MOOMOO_TOOLS"), split("MOOMOO_ORDER_TOOLS")
+# Paper order tools: the trader only.
+SIM_ORDER_TOOLS = ["sim_trade_input_order", "sim_trade_modify_order", "sim_trade_cancel_order"]
+# Live-account, crypto and settings writes: hidden from every agent, the trader included.
+BLOCKED_TOOLS = ["trading_order_place", "trading_order_confirm", "trading_order_replace",
+                 "trading_order_cancel", "crypto_account_create_order", "crypto_account_modify_order",
+                 "crypto_account_cancel_order", "quote_modify_user_security"]
 ids = json.load(open(IDS_PATH)) if os.path.exists(IDS_PATH) and not DRY else {}
 _fake = [0]
 
@@ -79,13 +78,12 @@ def toolset(builtin, may_trade):
     tools = [{"type": "agent_toolset_20260401", "enabled_tools": builtin,
               "configs": [{"name": t, "permission_policy": allow} for t in builtin]}]
     if MCP_URL:
-        mcp = {"type": "mcp_toolset", "mcp_server_name": "moomoo"}
-        if MOOMOO_TOOLS:
-            mcp["configs"] = [
-                {"name": t, "permission_policy":
-                    allow if (t not in ORDER_TOOLS or may_trade) else {"type": "always_deny"}}
-                for t in MOOMOO_TOOLS]
-        tools.append(mcp)
+        deny = {"type": "always_deny"}
+        tools.append({
+            "type": "mcp_toolset", "mcp_server_name": "moomoo", "permission_policy": allow,
+            "configs": [{"name": t, "enabled": False, "permission_policy": deny} for t in BLOCKED_TOOLS]
+                     + [{"name": t, "enabled": may_trade, "permission_policy": allow if may_trade else deny}
+                        for t in SIM_ORDER_TOOLS]})
     return tools
 
 
@@ -95,22 +93,26 @@ AGENTS = [
      ["trade-journal"], False),
     ("momentum-scout", MODEL_WORKER, ["Bash", "Read", "Write"],
      ["trade-journal"], False),
+    ("options-scout", MODEL_WORKER, ["Bash", "Read", "Write", "WebSearch"],
+     ["risk-gate", "trade-journal"], False),
     ("trader", MODEL_WORKER, ["Bash", "Read", "Write"],
      ["risk-gate", "trade-journal", "market-calendar", "telegram-notify"], True),
     ("desk-lead", MODEL_LEAD, ["Bash", "Read", "Write", "WebSearch"],
      ["trade-journal", "market-calendar", "telegram-notify"], False),
     ("reviewer", MODEL_LEAD, ["Bash", "Read", "Write", "DeliverArtifacts"],
      ["risk-gate", "trade-journal", "market-calendar", "telegram-notify"], False),
-    ("concierge", MODEL_WORKER, ["Bash", "Read", "Write"],
-     ["risk-gate", "trade-journal", "market-calendar", "telegram-notify"], True),
 ]
+ENVIRONMENT_CONFIG = {
+    "type": "cloud", "packages": {"pip": ["tzdata"]},
+    "networking": {"type": "limited", "allow_mcp_servers": True,
+                   "allow_package_managers": True, "allowed_hosts": ["api.telegram.org"]}}
 DESCRIPTIONS = {
     "catalyst-scout": "Finds gap-and-hold setups on fresh catalysts. Read-only.",
-    "momentum-scout": "Finds trend breakouts in the strongest sectors. Read-only.",
+    "momentum-scout": "Finds trend breakouts and pullback reclaims in liquid technology names. Read-only.",
+    "options-scout": "Finds bought call and put ideas on liquid technology names. Read-only.",
     "trader": "Executes risk-gate-approved orders and manages open positions.",
     "desk-lead": "Coordinator: regime, delegation to scouts, advisor challenge, order selection.",
     "reviewer": "End-of-day reconciliation, metrics, lessons, dashboard and report. Read-only.",
-    "concierge": "Owner's Telegram contact: status questions and pause/resume/flatten controls.",
 }
 #               key                       agent        cron (New York time)   message
 DEPLOYMENTS = [
@@ -120,6 +122,12 @@ DEPLOYMENTS = [
     ("desk-review", "reviewer", "10 16 * * 1-5", "Run the end-of-day review."),
     ("desk-halfday-preclose", "trader", "40 12 27 11 *", "PRECLOSE"),
     ("desk-halfday-review", "reviewer", "10 13 27 11 *", "Run the end-of-day review."),
+    ("desk-watch", "trader", "15,45 10-14 * * 1-5", "MIDDAY"),
+    ("desk-watch-late", "trader", "15 15 * * 1-5", "MIDDAY"),
+    ("desk-scan", "desk-lead", "30 11,13,14 * * 1-5", "Run the morning desk."),
+    ("desk-scan-ant", "desk-lead", "2,12,22 15 20 11 *", "ANT_CHECK"),
+    ("desk-ant-check", "desk-lead", "2,12,22,32,42,52 11-14 20 11 *", "ANT_CHECK"),
+    ("desk-ant-check-half", "desk-lead", "2,12,22,32,42,52 10 20 11 *", "ANT_CHECK"),
 ]
 
 
@@ -136,6 +144,7 @@ def agent_payload(name, model, builtin, skills, may_trade):
         body["multiagent"] = {"type": "coordinator", "agents": [
             {"type": "agent", "id": ids["agent:catalyst-scout"], "version": "latest"},
             {"type": "agent", "id": ids["agent:momentum-scout"], "version": "latest"},
+            {"type": "agent", "id": ids["agent:options-scout"], "version": "latest"},
             {"type": "agent", "id": ids["agent:trader"], "version": "latest"},
             {"type": "advisor", "model": MODEL_LEAD},
         ]}
@@ -153,7 +162,7 @@ def env_vars():
 def resources():
     return [{"type": "memory_store", "memory_store_id": ids["memory_store"], "access": "read_write",
              "instructions": "Durable desk state: risk state, positions, journal, lessons. "
-                             "Files live under the desk/ path."}]
+                             "Mounted at /mnt/memory/trading-desk-state; files live under desk/."}]
 
 
 def main():
@@ -164,7 +173,10 @@ def main():
 
     if "environment" not in ids:
         remember("environment", call("POST", "/environments", {
-            "name": "trading-desk", "config": {"type": "cloud", "packages": {"pip": ["tzdata"]}}})["id"])
+            "name": "trading-desk", "config": ENVIRONMENT_CONFIG})["id"])
+    elif UPDATE:
+        call("POST", f"/environments/{ids['environment']}", {"config": ENVIRONMENT_CONFIG})
+        print("updated environment")
 
     if "memory_store" not in ids:
         remember("memory_store", call("POST", "/memory_stores", {
@@ -206,8 +218,17 @@ def main():
             print(f"updated {spec[0]}")
 
     env = env_vars()
+    env_string = ";".join(f"{k}={v}" for k, v in env.items())
     for key, agent, cron, message in DEPLOYMENTS:
         if f"deployment:{key}" in ids:
+            if UPDATE:
+                # Deployments pin an agent version, so repoint them at the one just pushed.
+                aid = ids[f"agent:{agent}"]
+                version = call("GET", f"/agents/{aid}")["version"]
+                call("POST", f"/deployments/{ids[f'deployment:{key}']}", {
+                    "agent": {"id": aid, "type": "agent", "version": version},
+                    "environment_variables": env_string, "resources": resources()})
+                print(f"updated {key} -> {agent} v{version}")
             continue
         shown_env = {k: ("<redacted>" if DRY and "TOKEN" in k else v) for k, v in env.items()}
         remember(f"deployment:{key}", call("POST", "/deployments", {
@@ -220,17 +241,9 @@ def main():
             "environment_variables": ";".join(f"{k}={v}" for k, v in shown_env.items()),
         })["id"])
 
-    if "session:concierge" not in ids:
-        shown_env = {k: ("<redacted>" if DRY and "TOKEN" in k else v) for k, v in env.items()}
-        remember("session:concierge", call("POST", "/sessions", {
-            "agent": {"id": ids["agent:concierge"], "type": "agent"},
-            "environment_id": ids["environment"], "title": "Desk concierge (Telegram)",
-            "resources": resources(), "vault_ids": vault_ids, "environment_variables": shown_env})["id"])
-
     print("\nDone." if not DRY else "\nDry run complete: nothing was created.")
     if not DRY:
         print(json.dumps(ids, indent=2))
-        print("\nConcierge session id for the Telegram relay:", ids["session:concierge"])
 
 
 if __name__ == "__main__":

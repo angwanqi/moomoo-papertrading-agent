@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: skills
+title: Desk Skill Scripts
+scope:
+    - skills/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 98b1ff35-9e26-42c6-8916-fd45edc5a8c4
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 4282d74e-a43a-48d7-9f65-aa5a9fc0cff8
+        title: Desk Skill Scripts
+    coding_conventions:
+        id: e33d946e-ae40-4d79-af9f-74b27ab5d660
+        title: Desk Skill Scripts
+    overview:
+        id: da314379-cb98-480c-b1b5-f3ba046bb319
+        title: Desk Skill Scripts
+    tech_stack:
+        id: 7bbc1358-8931-4d87-a93b-314e807dcb19
+        title: Desk Skill Scripts
+    unique_setup_and_commands:
+        id: add4706c-ad27-40b1-8064-ded353d2bb5d
+        title: Desk Skill Scripts

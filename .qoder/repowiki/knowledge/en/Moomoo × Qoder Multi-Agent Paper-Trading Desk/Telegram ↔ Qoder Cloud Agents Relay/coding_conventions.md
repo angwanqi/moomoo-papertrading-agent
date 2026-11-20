@@ -1,0 +1,4 @@
+- All external configuration is loaded from environment variables at module import time via `os.environ[...]`, with no default values except optional ones like `QODER_BASE_URL`.
+- Outbound HTTP calls go through `requests.post/get` with an explicit `HTTP_TIMEOUT=20` and are wrapped in try/except blocks that log errors but return safe responses to keep the webhook contract intact.
+- Inbound webhook payloads are validated before processing: Telegram uses HMAC comparison of `X-Telegram-Bot-Api-Secret-Token`, Qoder uses the documented `verify_qoder_signature` function with `whsec_` secret prefix and timestamp tolerance.
+- Persistent relay state is centralized in a single Firestore document accessed through the `state_ref()` helper returning `db().collection("relay").document("state")`, with mutations using `merge=True`.

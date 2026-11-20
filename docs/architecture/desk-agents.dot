@@ -1,0 +1,82 @@
+// Moomoo x Qoder paper-trading desk — current design (18 Nov 2026)
+// Canonical flow source. Render with: dot -Tsvg desk-agents.dot -o desk-agents.svg
+// Account is hardcoded to Moomoo PAPER 5829751; US equities only.
+
+digraph desk_agents {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=11, labelloc="t",
+         label="Moomoo x Qoder paper-trading desk — PAPER account 5829751, US only",
+         bgcolor="#f7f7f4", pad="0.35", nodesep="0.35", ranksep="0.55", compound=true];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11,
+        color="#c9c9c0", penwidth=1.2, margin="0.14,0.08"];
+  edge [fontname="Helvetica", fontsize=9, color="#8b8b82", fontcolor="#6b6b63", arrowsize=0.7];
+
+  subgraph cluster_schedule {
+    label="Schedule — Qoder deployments (New York time)";
+    fontsize=10; fontcolor="#8a8a80"; style="rounded"; color="#e0e0d8"; bgcolor="#ffffff";
+    dep_morning  [label="09:50  desk-morning",  fillcolor="#eef2fb", color="#ccd8ee"];
+    dep_midday   [label="13:00  desk-midday",   fillcolor="#eef2fb", color="#ccd8ee"];
+    dep_preclose [label="15:40  desk-preclose", fillcolor="#eef2fb", color="#ccd8ee"];
+    dep_review   [label="16:10  desk-review",   fillcolor="#eef2fb", color="#ccd8ee"];
+    dep_half_pre [label="27 Nov 12:40\nhalf-day preclose", fillcolor="#eef2fb", color="#ccd8ee"];
+    dep_half_rev [label="27 Nov 13:10\nhalf-day review",   fillcolor="#eef2fb", color="#ccd8ee"];
+  }
+
+  subgraph cluster_agents {
+    label="Qoder Cloud Agents";
+    fontsize=10; fontcolor="#8a8a80"; style="rounded"; color="#e0e0d8"; bgcolor="#fdfdfb";
+
+    desk_lead [label="desk-lead\ncoordinator · regime · ≤3 orders\nread-only broker",
+               fillcolor="#eaf4ee", color="#a9cdb8", penwidth=1.6];
+    catalyst [label="catalyst-scout\ngap-and-hold ideas\nread-only broker",
+              fillcolor="#eef7f2", color="#b9d8c4"];
+    momentum [label="momentum-scout\ntrend breakouts\nread-only broker",
+              fillcolor="#eef7f2", color="#b9d8c4"];
+    advisor  [label="Advisor\nbear case on the shortlist\nno broker tools",
+              fillcolor="#f3f1fa", color="#d3cde8"];
+    trader   [label="trader\nrisk gate → limit orders → stops\nthe only scheduled trader",
+              fillcolor="#fdf1e3", color="#e8c9a3", penwidth=1.6];
+    reviewer [label="reviewer\nreconcile · audit · metrics\nread-only broker",
+              fillcolor="#eef7f2", color="#b9d8c4"];
+  }
+
+  subgraph cluster_systems {
+    label="Shared state and external systems";
+    fontsize=10; fontcolor="#8a8a80"; style="rounded"; color="#e0e0d8"; bgcolor="#fdfdfb";
+
+    moomoo [label="Moomoo MCP\nPAPER 5829751\nquotes · positions · orders · fills",
+            shape=box, fillcolor="#e8f2f4", color="#b7d3d9"];
+    memory [label="/mnt/memory/trading-desk-state/desk\nrisk_state · positions · journal · lessons",
+            shape=cylinder, fillcolor="#f2f2ee", color="#d5d5cc"];
+  }
+
+  skills [label="Skills: risk-gate · trade-journal · market-calendar",
+          shape=note, fillcolor="#f7f7f3", color="#e2e2d8", fontsize=10];
+
+  dep_morning  -> desk_lead [label="run"];
+  dep_midday   -> trader    [label="MIDDAY"];
+  dep_preclose -> trader    [label="PRECLOSE"];
+  dep_review   -> reviewer  [label="review"];
+  dep_half_pre -> trader    [label="PRECLOSE"];
+  dep_half_rev -> reviewer  [label="review"];
+
+  desk_lead -> catalyst [label="delegate"];
+  desk_lead -> momentum [label="delegate (parallel)"];
+  desk_lead -> advisor  [label="challenge"];
+  desk_lead -> trader   [label="EXECUTE orders.json"];
+
+  trader    -> moomoo  [label="limit orders / fills", color="#d98a2b", fontcolor="#8a4a10"];
+  desk_lead -> moomoo  [label="read", style=dashed];
+  catalyst  -> moomoo  [label="read", style=dashed];
+  momentum  -> moomoo  [label="read", style=dashed];
+  reviewer  -> moomoo  [label="trades / equity", style=dashed];
+
+  desk_lead -> memory [label="regime, plans"];
+  trader    -> memory [label="fills, positions"];
+  reviewer  -> memory [label="review, lessons"];
+  catalyst  -> memory [label="ideas", style=dashed];
+  momentum  -> memory [label="ideas", style=dashed];
+
+  desk_lead -> skills [style=dotted, label="runs"];
+  trader    -> skills [style=dotted, label="runs"];
+  reviewer  -> skills [style=dotted, label="runs"];
+}

@@ -20,7 +20,7 @@ import math
 import os
 from zoneinfo import ZoneInfo
 
-DESK_HOME = os.environ.get("DESK_HOME", "/data/.qoder/awareness/desk")
+DESK_HOME = os.environ.get("DESK_HOME", "/mnt/memory/trading-desk-state/desk")
 JOURNAL = os.path.join(DESK_HOME, "journal")
 EQUITY_CSV = os.path.join(JOURNAL, "equity.csv")
 START_EQUITY = float(os.environ.get("START_EQUITY", "100000"))

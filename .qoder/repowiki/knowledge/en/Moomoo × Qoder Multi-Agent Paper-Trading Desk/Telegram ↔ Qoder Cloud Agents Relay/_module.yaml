@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: relay_service
+title: Telegram ↔ Qoder Cloud Agents Relay
+scope:
+    - relay/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d68f7d9d-23ce-4230-a68e-4d88a874e16a
+kk_cards:
+    architecture_design:
+        id: c5c42b8d-4830-4c05-95db-353efcee7f9d
+        title: Telegram ↔ Qoder Cloud Agents Relay
+    coding_conventions:
+        id: aff9bc4f-cd91-46ed-a2fe-5cc1b6e9b8c9
+        title: Telegram ↔ Qoder Cloud Agents Relay
+    overview:
+        id: 639088c5-d14a-4677-a7dd-ce0aa26b5eb4
+        title: Telegram ↔ Qoder Cloud Agents Relay
+    tech_stack:
+        id: 367bf8d7-48ee-49ff-8fcd-34dc211f99dc
+        title: Telegram ↔ Qoder Cloud Agents Relay
+    unique_setup_and_commands:
+        id: 1c05c137-a4f8-408a-9a8f-2e43f0c6cbf0
+        title: Telegram ↔ Qoder Cloud Agents Relay

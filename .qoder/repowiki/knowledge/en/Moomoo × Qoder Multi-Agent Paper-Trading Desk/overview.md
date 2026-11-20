@@ -1,0 +1,1 @@
+A coordinated paper-trading desk that wires six Qoder agents, four reusable skills, a Telegram relay, and a shared strategy/risk policy into scheduled deployments.

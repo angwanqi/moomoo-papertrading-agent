@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Wan's Assets — a personal Moomoo × Qoder paper portfolio. Recorded positions, performance, agent decisions and a curious Qoder Duck. Read only.">
+  <title>Wan's Assets · Moomoo × Qoder</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/qoder-mark.svg">
+  <script src="./appearance.js"></script>
+  <link rel="stylesheet" href="./dashboard.css">
+  <script src="./dashboard.js" defer></script>
+</head>
+<body class="is-loading">
+  <a class="skip-link" href="#main">Skip to dashboard</a>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Desk navigation">
+      <div class="brand">
+        <img class="workspace-mark" src="./assets/qoder-mark.svg" alt="" width="42" height="42">
+        <div class="brand-copy"><strong>Wan's Assets</strong><span class="brand-subtitle">PERSONAL PAPER PORTFOLIO</span></div>
+      </div>
+      <div class="sidebar-label">WORKSPACE</div>
+      <div class="navigation" role="tablist" aria-label="Dashboard views" aria-orientation="vertical">
+        <span id="nav-indicator" class="nav-indicator" aria-hidden="true"></span>
+        <button class="nav-tab" id="tab-overview" type="button" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0" data-view="overview"><span class="nav-glyph" aria-hidden="true">01</span>Portfolio overview</button>
+        <button class="nav-tab" id="tab-orders" type="button" role="tab" aria-selected="false" aria-controls="panel-orders" tabindex="-1" data-view="orders"><span class="nav-glyph" aria-hidden="true">02</span>Order records</button>
+        <button class="nav-tab" id="tab-agents" type="button" role="tab" aria-selected="false" aria-controls="panel-agents" tabindex="-1" data-view="agents"><span class="nav-glyph" aria-hidden="true">03</span>Agent desk</button>
+        <button class="nav-tab" id="tab-decisions" type="button" role="tab" aria-selected="false" aria-controls="panel-decisions" tabindex="-1" data-view="decisions"><span class="nav-glyph" aria-hidden="true">04</span>Decision feed</button>
+        <button class="nav-tab" id="tab-runs" type="button" role="tab" aria-selected="false" aria-controls="panel-runs" tabindex="-1" data-view="runs"><span class="nav-glyph" aria-hidden="true">05</span>Run logs</button>
+        <button class="nav-tab" id="tab-schedules" type="button" role="tab" aria-selected="false" aria-controls="panel-schedules" tabindex="-1" data-view="schedules"><span class="nav-glyph" aria-hidden="true">06</span>Schedules</button>
+      </div>
+      <div class="duck-nook">
+        <p class="duck-nook-heading">A QODER ORIGINAL</p>
+        <button id="duck-button" class="duck-button" type="button" aria-haspopup="dialog" aria-controls="duck-dialog" aria-label="Meet Qoder Duck and discover desk surprises">
+          <img class="duck-mascot" data-duck src="./assets/qoder-duck.png" width="80" height="80" alt="">
+          <span><strong>Ask the duck</strong><small id="duck-nook-quip">My strongest position? Sitting right here.</small></span>
+        </button>
+        <p class="duck-hint">Definitely not your broker.</p>
+      </div>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <header class="page-header">
+        <div>
+          <div class="header-context"><span class="qoder-powered">Powered by <img class="qoder-wordmark-light" src="./assets/qoder-wordmark-b.png" alt="Qoder" width="82" height="23"><img class="qoder-wordmark-dark" src="./assets/qoder-wordmark-a.png" alt="Qoder" width="82" height="23"></span><span id="challenge-name" class="challenge-name" hidden></span></div>
+          <h1 id="page-title">Portfolio overview</h1><p id="page-description" class="subtitle">Your paper portfolio. Every observation, in perspective.</p>
+        </div>
+        <div class="header-actions">
+          <span id="connection-state" class="badge neutral">Connecting</span>
+          <button id="refresh" class="button primary" type="button"><svg class="icon-refresh" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7A6.5 6.5 0 1 0 16.2 12M16 3v4h-4"/></svg><svg class="icon-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10.5 4 4 8-9"/></svg><span id="refresh-label">Refresh data</span></button>
+          <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg>
+            <span class="theme-label">Light</span>
+          </button>
+        </div>
+      </header>
+
+      <section id="notice" class="notice" aria-label="Data availability" hidden><div><strong id="notice-title"></strong><p id="notice-text"></p><a id="sign-in" class="button" href="/__qoder_auth/start?return_path=%2F" hidden>Sign in to Qoder</a><label id="snapshot-import" class="snapshot-import" hidden>Open the supplied snapshot.json for file preview<input id="snapshot-file" type="file" accept=".json,application/json"></label></div></section>
+      <p id="announcer" class="sr-only" role="status" aria-live="polite"></p>
+      <noscript><p class="notice">JavaScript is required to load the real snapshot and dashboard API. No account values have been loaded.</p></noscript>
+
+      <section id="panel-overview" class="view-panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+        <div class="metrics-grid">
+          <article class="metric metric-equity"><p>Account equity <span class="metric-unit">USD</span></p><strong id="metric-equity" class="metric-value">—</strong><span class="metric-note"><span id="metric-equity-delta" class="delta-chip" hidden></span><span>Paper start benchmark <b>$100,000</b></span></span></article>
+          <article class="metric"><p>Total return</p><strong id="metric-return" class="metric-value">—</strong><span id="metric-pnl" class="metric-note">Total P&amp;L unavailable</span></article>
+          <article class="metric"><p><span id="metric-unrealized-label">Unrealized P&amp;L</span></p><strong id="metric-unrealized" class="metric-value">—</strong><span id="metric-unrealized-note" class="metric-note">Account-wide broker figure</span></article>
+          <article class="metric"><p>Available cash</p><strong id="metric-cash" class="metric-value">—</strong><span class="metric-note">Reported account cash balance</span></article>
+        </div>
+        <div class="overview-grid">
+          <section class="card chart-card" aria-labelledby="equity-heading">
+            <div class="section-heading"><div><p class="eyebrow">PERFORMANCE</p><h2 id="equity-heading">Equity history</h2></div><span class="badge neutral">Observed only</span></div>
+            <div id="equity-chart" class="chart-container"><p class="empty-state">No equity observations loaded.</p></div>
+            <div class="chart-legend"><span><i class="legend-line" aria-hidden="true"></i>Recorded equity</span><span><i class="legend-benchmark" aria-hidden="true"></i>Paper start · $100,000</span></div>
+            <p id="chart-caption" class="footnote">Lines connect recorded observations only; intraperiod moves are unknown. Times shown in New York.</p>
+            <details id="equity-records" class="chart-records"><summary>View observation values</summary><div class="table-scroll" role="region" aria-label="Equity observations" tabindex="0"><table><caption class="sr-only">Observed equity, timestamps in New York</caption><thead><tr><th scope="col">Observation · New York</th><th scope="col" class="numeric">Equity (USD)</th></tr></thead><tbody id="equity-rows"></tbody></table></div></details>
+          </section>
+          <section class="card account-card" aria-labelledby="account-heading"><div class="section-heading"><div><p class="eyebrow">ACCOUNT DETAIL</p><h2 id="account-heading">Capital &amp; P&amp;L</h2></div></div><dl class="key-values"><div><dt>Market value</dt><dd id="detail-market-value">Unavailable</dd></div><div><dt>Cash</dt><dd id="detail-cash">Unavailable</dd></div><div><dt>Realized P&amp;L</dt><dd id="detail-realized">Unavailable</dd></div><div><dt>Day P&amp;L</dt><dd id="detail-day">Unavailable</dd></div></dl><p class="account-note">Unknown values stay unavailable. Day and realized P&amp;L are not inferred from total return.</p><div class="account-identity"><span class="eyebrow">BROKER ACCOUNT</span><p id="account-title">Awaiting recorded account response</p><span id="account-id" class="mono">5829751 · PAPER · USD</span></div></section>
+        </div>
+        <section class="card risk-card" aria-labelledby="risk-heading"><div class="section-heading"><div><p class="eyebrow">CONFIGURED GUARDRAILS</p><h2 id="risk-heading">Risk overview</h2></div><span class="badge neutral">Policy reference · read only</span></div><dl class="risk-values"><div><dt>Observed drawdown</dt><dd id="risk-drawdown">Unavailable</dd></div><div><dt>Daily loss halt</dt><dd id="risk-daily">Unavailable</dd></div><div><dt>Reduce / stop drawdown</dt><dd id="risk-limits">Unavailable</dd></div><div><dt>Max position / equity</dt><dd id="risk-position">Unavailable</dd></div></dl><div id="risk-meter" class="risk-meter" hidden><p class="risk-meter-title">Observed drawdown against the configured limits</p><div class="risk-meter-track"><div class="risk-meter-bar"><span id="risk-meter-fill" class="risk-meter-fill"></span></div><i id="risk-meter-mark" class="risk-meter-mark" aria-hidden="true"><span id="risk-meter-reduce"></span></i></div><div class="risk-meter-scale" aria-hidden="true"><span>0%</span><span id="risk-meter-stop"></span></div><p id="risk-meter-text" class="sr-only"></p></div><p class="footnote">Drawdown uses recorded equity through the broker observation, not continuous prices. Daily loss and current risk-gate status are unavailable; these limits do not indicate approval to trade.</p></section>
+        <section class="card table-card" aria-labelledby="positions-heading"><div class="section-heading"><div><p class="eyebrow">PORTFOLIO</p><h2 id="positions-heading">Recorded positions <span id="positions-count" class="heading-count"></span></h2></div><p id="positions-time" class="footnote">Observation timestamp unavailable</p></div><p class="scroll-cue" aria-hidden="true">Scroll sideways for more columns →</p><div class="table-scroll" role="region" aria-label="Recorded positions table" tabindex="0"><table><caption class="sr-only">Positions from Moomoo paper-account responses recorded in agent logs. Prices are not live quotes.</caption><thead><tr><th scope="col">Instrument</th><th scope="col" class="numeric">Quantity</th><th scope="col" class="numeric">Cost / unit</th><th scope="col" class="numeric">Recorded mark</th><th scope="col" class="numeric">Market value</th><th scope="col" class="numeric">P&amp;L</th><th scope="col" class="numeric">Return</th></tr></thead><tbody id="positions-rows"><tr><td colspan="7" class="empty-state">No position records loaded.</td></tr></tbody></table></div><p id="positions-scope-note" class="table-note">Values reflect the position observation, which may differ from the account observation.</p></section>
+      </section>
+
+      <section id="panel-orders" class="view-panel" role="tabpanel" aria-labelledby="tab-orders" tabindex="0" hidden>
+        <section class="card table-card"><div class="section-heading"><div><p class="eyebrow">EXECUTION RECORDS</p><h2>Orders from agent logs</h2></div><span id="orders-scope-badge" class="badge neutral">Scope unknown</span></div><p id="orders-scope" class="scope-note">Order coverage is unavailable until records load. This is not a live order book.</p><form class="filter-bar" id="order-filters" role="search" aria-label="Filter order records"><label class="search-field">Search orders<input id="order-search" type="search" placeholder="Symbol, ID or note" autocomplete="off"></label><label>Status<select id="order-status"><option value="">All returned statuses</option></select></label><span id="order-results" class="filter-count" role="status"></span></form><p class="scroll-cue" aria-hidden="true">Scroll sideways for more columns →</p><div class="table-scroll" role="region" aria-label="Order records table" tabindex="0"><table class="orders-table"><caption class="sr-only">Order records in the returned data scope. All dates in New York.</caption><thead><tr><th scope="col">Instrument / order</th><th scope="col">Side</th><th scope="col">Status</th><th scope="col" class="numeric">Quantity / filled</th><th scope="col" class="numeric">Order price</th><th scope="col" class="numeric">Avg. fill</th><th scope="col">Updated · New York</th><th scope="col">Record note</th></tr></thead><tbody id="orders-rows"><tr><td colspan="8" class="empty-state">No order records loaded.</td></tr></tbody></table></div><p id="orders-time" class="table-note">Order observation timestamp unavailable</p></section>
+      </section>
+
+      <section id="panel-agents" class="view-panel" role="tabpanel" aria-labelledby="tab-agents" tabindex="0" hidden>
+        <div class="section-heading standalone"><div><p class="eyebrow">THE DESK</p><h2>Specialists, one workflow</h2></div><span id="agent-count" class="badge neutral">Awaiting roster</span></div><p class="section-description">Research, challenge, execution and review. Status and usage are reported by Qoder Cloud Agents, not broker connectivity.</p><section id="agent-flow-card" class="card agent-flow-card" aria-labelledby="agent-flow-heading" hidden><div class="section-heading"><div><p class="eyebrow">HOW THE DESK CONNECTS</p><h2 id="agent-flow-heading">Hand-offs between agents</h2></div><span id="agent-flow-badge" class="badge neutral">From run logs</span></div><div id="agent-flow" class="agent-flow"></div><p id="agent-flow-note" class="footnote agent-flow-note"></p></section><div id="agent-grid" class="agent-grid"></div><div id="advisor-card" class="card advisor-card"><span class="agent-monogram" aria-hidden="true">AD</span><div><div class="advisor-title"><h2>Advisor</h2><span class="badge neutral">Delegated</span></div><p>Consulted within desk runs to challenge decisions. Not a standalone agent or an independently scheduled deployment in the returned roster.</p></div></div>
+      </section>
+
+      <section id="panel-decisions" class="view-panel" role="tabpanel" aria-labelledby="tab-decisions" tabindex="0" hidden>
+        <section class="card"><div class="section-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h2>Decision feed</h2></div><span class="badge neutral">Recorded reasoning</span></div><form class="filter-bar" id="decision-filters" role="search" aria-label="Search decisions"><label class="search-field">Search decisions<input id="decision-search" type="search" placeholder="Symbol, reasoning or decision type" autocomplete="off"></label><label>Agent<select id="decision-agent"><option value="">All returned agents</option></select></label><label>Source<select id="decision-source"><option value="">All sources</option><option value="journal">Journal</option><option value="agent summary">Agent summary</option></select></label></form><div id="decision-types" class="chip-row" role="group" aria-label="Filter by decision type" hidden></div><div class="result-heading"><p id="decision-results" class="footnote" role="status">No decisions loaded</p><span class="footnote">Newest first · New York</span></div><ol id="decision-feed" class="decision-feed"><li class="empty-state">No decision records loaded.</li></ol><button id="more-decisions" class="button load-more" type="button" hidden>Show more decisions</button></section>
+      </section>
+
+      <section id="panel-runs" class="view-panel" role="tabpanel" aria-labelledby="tab-runs" tabindex="0" hidden>
+        <section class="card runs-card"><div class="section-heading"><div><p class="eyebrow">QODER CLOUD AGENTS</p><h2>Run explorer</h2></div><span class="badge neutral">Read-only logs</span></div><form class="filter-bar" id="run-filters" role="search" aria-label="Search runs and logs"><label class="search-field">Search all returned logs<input id="log-search" type="search" placeholder="Run title, summary, error or log text" autocomplete="off"></label><label>Agent<select id="run-agent"><option value="">All returned agents</option></select></label><label>Status<select id="run-status"><option value="">All returned statuses</option></select></label></form><div class="run-workspace"><div class="run-list-pane"><p id="run-results" class="footnote" role="status">No runs loaded</p><ul id="run-list" class="run-list"></ul><button id="more-runs" class="button load-more" type="button" hidden>Show more runs</button></div><section id="run-detail" class="run-detail" aria-label="Selected run"><p class="empty-state">Select a recorded run to inspect its summary and logs.</p></section></div></section>
+      </section>
+
+      <section id="panel-schedules" class="view-panel" role="tabpanel" aria-labelledby="tab-schedules" tabindex="0" hidden>
+        <section class="card table-card"><div class="section-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Deployment schedules</h2></div><span class="badge neutral">Reported schedule</span></div><p class="scope-note">Upcoming times are supplied by QCA, not calculated in this browser. A schedule is not a guarantee that a run occurred.</p><p class="scroll-cue" aria-hidden="true">Scroll sideways for more columns →</p><div class="table-scroll" role="region" aria-label="Deployment schedules table" tabindex="0"><table><caption class="sr-only">Deployment schedules with cron timezone and reported upcoming occurrences</caption><thead><tr><th scope="col">Deployment</th><th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Cadence</th><th scope="col">Next run · New York</th></tr></thead><tbody id="schedule-rows"><tr><td colspan="5" class="empty-state">No schedule records loaded.</td></tr></tbody></table></div></section>
+      </section>
+      <details id="data-details" class="data-details">
+        <summary>Data sources &amp; coverage <span id="coverage-summary" class="coverage-summary">Recorded data</span></summary>
+        <section class="data-provenance" aria-label="Data source and freshness">
+          <div class="source-identity"><span class="source-dot" aria-hidden="true"></span><div><strong>Moomoo via agent logs</strong><p>Recorded paper-account responses. Not a direct broker feed or live quotes.</p></div></div>
+          <div class="source-timestamps"><div><span>Broker observation</span><strong id="broker-time">Timestamp unavailable</strong></div><div><span>QCA data fetched</span><strong id="fetch-time">Not fetched yet</strong></div></div>
+        </section>
+        <ul id="warning-list" class="coverage-notes" hidden></ul>
+      </details>
+      <footer class="page-footer"><span>Wan's Assets <span aria-hidden="true">/</span> Moomoo × Qoder · Read only</span><span class="shortcut-hint">Keys <kbd>1</kbd>–<kbd>6</kbd> switch views · <kbd>U</kbd> update · <kbd>/</kbd> search</span><span id="refresh-policy">Refresh every 60s while visible · Times in New York</span></footer>
+    </main>
+  </div>
+  <dialog id="duck-dialog" class="duck-dialog" aria-labelledby="duck-title" aria-describedby="duck-description">
+    <div class="duck-dialog-top"><span class="qoder-powered"><img class="qoder-wordmark-light" src="./assets/qoder-wordmark-b.png" alt="Qoder" width="82" height="23"><img class="qoder-wordmark-dark" src="./assets/qoder-wordmark-a.png" alt="Qoder" width="82" height="23"></span><button id="duck-close" class="button" type="button" aria-label="Close Qoder Duck" autofocus>×</button></div>
+    <button id="duck-poke" class="duck-poke" type="button" aria-label="Ask the duck for another line"><img class="duck-dialog-image" data-duck src="./assets/qoder-duck.png" width="152" height="152" alt=""></button>
+    <p id="duck-quip" class="duck-bubble" role="status">My strongest position? Sitting right here.</p>
+    <p class="eyebrow">THE UNOFFICIAL CHIEF CURIOSITY OFFICER</p>
+    <h2 id="duck-title">Serious assets. Unserious duck.</h2>
+    <p id="duck-description">Ask the duck for a line about your desk, send three Ducks parading across the screen, or make it rain Ducks until you call it off. Reduced motion keeps the Ducks still. No trades, no data changes, no sound.</p>
+    <div class="duck-actions"><button id="duck-advice" class="button primary duck-ask" type="button">Ask the duck</button><button id="duck-parade-button" class="button" type="button" aria-pressed="false">Start Duck parade</button><button id="duck-rain-button" class="button" type="button" aria-pressed="false">Make it rain Ducks</button></div>
+    <p class="duck-secret">A secret handshake: press <kbd>R</kbd> for rain or <kbd>Q</kbd> for the parade, outside a search field.<br>Escape clears the surprises. The duck changes with your theme.</p>
+    <p class="footnote">Duck and Qoder artwork by <a href="https://qoder.com" target="_blank" rel="noopener noreferrer">Qoder</a>. This is Wan's personal paper-trading dashboard.</p>
+  </dialog>
+  <div id="duck-toast" class="duck-toast" hidden><img data-duck src="./assets/qoder-duck.png" alt="" width="38" height="38"><div class="duck-toast-copy"><strong id="duck-toast-title" hidden>Duck mode is on</strong><p id="duck-toast-text" role="status"></p></div><button id="duck-toast-close" class="duck-toast-close" type="button" aria-label="Dismiss duck message">×</button></div>
+  <div id="duck-parade" class="duck-parade" aria-hidden="true" hidden></div>
+  <div id="duck-rain" class="duck-rain" aria-hidden="true" hidden></div>
+</body>
+</html>

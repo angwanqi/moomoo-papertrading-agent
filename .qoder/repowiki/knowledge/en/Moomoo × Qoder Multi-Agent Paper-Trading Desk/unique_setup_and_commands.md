@@ -1,0 +1,1 @@
+`python3 setup.py --dry-run` then `python3 setup.py` provisions environment, skills, agents and deployments and writes `ids.json`; `python3 - <<'PY' ... PY` starts a preflight session against the trader agent; `python3 setup.py --update` locks down order-tool permission policies after preflight.

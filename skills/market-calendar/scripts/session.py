@@ -22,6 +22,7 @@ def main():
     a = p.parse_args()
     now = dt.datetime.fromisoformat(a.now).astimezone(ET) if a.now else dt.datetime.now(ET)
     d = now.date().isoformat()
+    next_day = (now.date() + dt.timedelta(days=1)).isoformat()
     trading_day = now.weekday() < 5 and d not in HOLIDAYS
     open_t = now.replace(hour=9, minute=30, second=0, microsecond=0)
     close_t = now.replace(hour=13 if d in HALF_DAYS else 16, minute=0, second=0, microsecond=0)
@@ -45,6 +46,7 @@ def main():
         "minutes_to_close": int((close_t - now).total_seconds() // 60) if phase == "open" else None,
         "in_competition_window": WINDOW[0] <= d <= WINDOW[1],
         "is_last_session": d == LAST_SESSION,
+        "is_pre_holiday": next_day in HOLIDAYS,
     }, indent=2))
 
 

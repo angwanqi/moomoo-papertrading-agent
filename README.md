@@ -1,11 +1,12 @@
 # Trading desk for the Moomoo x Qoder AI Trading Agent Challenge
 
-A multi-agent paper-trading desk for Qoder Cloud Agents: six agents, four reusable skills,
-six scheduled deployments, and a deterministic risk gate.
+A multi-agent paper-trading desk for Qoder Cloud Agents: five agents plus an Advisor, three
+reusable skills, six scheduled deployments, and a deterministic risk gate.
 
-Status: the Python scripts are tested offline (`python3 tests/test_scripts.py`). `setup.py` and
-the agent prompts follow Qoder's public docs but have not been run against a live Qoder account
-or the Moomoo MCP. Run the preflight in step 3 before the first trading run.
+Status: deployed to Qoder Cloud Agents on 18 Nov 2026 with `setup.py`. The preflight and one
+morning run passed against Moomoo paper account 5829751; that run was risk-off, so the scouts and
+the Advisor have not yet run live. The Python scripts are tested offline
+(`python3 tests/test_scripts.py`).
 
 ## What is in the package
 
@@ -15,12 +16,12 @@ or the Moomoo MCP. Run the preflight in step 3 before the first trading run.
 | `prompts/` | System prompt per agent, plus `_shared.md` appended to all of them |
 | `skills/risk-gate` | Sizing, limits, daily-loss halt, drawdown response, kill switch, fill audit |
 | `skills/trade-journal` | Decision log, fill log, equity snapshots, metrics, HTML dashboard |
-| `skills/market-calendar` | Session clock: holiday, half day, minutes to close, last session |
-| `skills/telegram-notify` | One-line Telegram notifications |
+| `skills/market-calendar` | Session clock: holiday, half day, pre-holiday, minutes to close, last session |
+| `skills/telegram-notify` | Plain-text Telegram messages to the desk owner |
 | `config/risk_limits.json` | The limits (a copy ships inside the risk-gate skill) |
-| `setup.py` | Creates environment, memory store, skills, agents, deployments and the concierge session |
+| `setup.py` | Creates environment, memory store, skills, agents and deployments |
 | `tests/test_scripts.py` | Offline tests for the scripts |
-| `relay/` | Telegram relay for Google Cloud Run (runs outside Qoder; see `relay/README.md`) |
+| `docs/architecture/` | Agent flow diagram (`.dot` source and a self-contained `.html`) |
 
 ## Agents
 
@@ -28,11 +29,17 @@ or the Moomoo MCP. Run the preflight in step 3 before the first trading run.
 |---|---|---|---|
 | `desk-lead` | Morning deployment (coordinator) | Read | Regime, delegates to scouts, Advisor challenge, picks up to 3 orders |
 | `catalyst-scout` | Child of desk-lead | Read | Gap-and-hold ideas on fresh catalysts |
-| `momentum-scout` | Child of desk-lead | Read | Trend breakouts in the strongest sectors |
+| `momentum-scout` | Child of desk-lead | Read | Trend breakouts and pullback reclaims in liquid technology names |
+| `options-scout` | Child of desk-lead | Read | Bought call and put ideas on liquid technology names |
 | Advisor | Consulted by desk-lead | None | Bear case on the shortlist (Qoder's built-in advisor pattern) |
 | `trader` | Child of desk-lead, plus midday and pre-close deployments | Trade | Runs the risk gate, places approved orders, manages stops and exits |
 | `reviewer` | After-close deployment | Read | Reconciles fills, metrics, review, lessons, dashboard |
-| `concierge` | Long-lived session behind the Telegram relay | Trade (exits only) | Answers you; pause, resume, kill, flatten |
+
+Notifications are one-way, by Telegram: the trader reports every run in which something happened
+(orders, fills, exits, stop moves, vetoes, a halt or an error), the desk lead sends the morning
+summary and the reviewer sends the end-of-day summary. Without `TELEGRAM_BOT_TOKEN` and
+`TELEGRAM_CHAT_ID` nothing is sent and the runs are unaffected. You cannot reply to the bot:
+pause, resume and kill are manual `risk_gate.py` commands run from a Qoder session.
 
 ## Schedule
 
@@ -44,11 +51,36 @@ Cron expressions use New York time, so they stay correct whatever your clock doe
 | `desk-midday` | 13:00 | 02:00 | trader |
 | `desk-preclose` | 15:40 | 04:40 | trader |
 | `desk-review` | 16:10 | 05:10 | reviewer |
+| `desk-watch` | :15 and :45, 10:15 to 14:45 | 23:15 to 03:45 | trader |
+| `desk-watch-late` | 15:15 | 04:15 | trader |
+| `desk-scan` | 11:30, 13:30 and 14:30 | 00:30, 02:30 and 03:30 | desk-lead (with scouts, Advisor, trader) |
 | `desk-halfday-preclose` | 12:40 on 27 Nov | 01:40 on 28 Nov | trader |
 | `desk-halfday-review` | 13:10 on 27 Nov | 02:10 on 28 Nov | reviewer |
 
 26 Nov (Thanksgiving): the market is closed. Runs start, see a closed market and stop.
 27 Nov (half day, last session): no new entries, and the book is flattened at 12:40 New York time.
+
+## Dashboard and improvement loop
+
+Three local tools read the cloud desk. They need `QODER_PAT` in `.env`, make read-only calls and
+start no cloud runs. Everything they download goes to `data/`, which git ignores.
+
+| Command | What it does |
+|---|---|
+| `python3 tools/desk_report.py --sync --open` | Mirrors the desk's journal and run logs, then builds and opens `data/dashboard.html` |
+| `python3 tools/desk_serve.py --open` | Live page on `http://127.0.0.1:8765` while it runs: re-mirrors every 3 minutes in market hours and marks positions with Yahoo Finance prices every 30 seconds when those are newer than the desk's last broker reading |
+| `python3 tools/desk_sync.py` | The mirror step alone (`--full` downloads every run again) |
+| `python3 tools/push_prompt.py <agent>` | Shows the difference between a deployed prompt and `prompts/`; `--apply` pushes it |
+
+The dashboard shows equity, return, drawdown against the limits, open positions against their
+stops and targets, closed trades, every idea the desk scored and why it was rejected, the next
+scheduled runs and credits used. Broker values are as of the desk's last cloud run, not live
+quotes. The contest leaderboard rank is not available by API.
+
+`desk_report.py` also writes `data/digest.md`, a summary of the run logs: errors, credits per
+agent, which tools each agent called, and the idea funnel. `improvements/PLAYBOOK.md` describes
+the daily pass that turns that digest into proposed changes, and `improvements/log.md` records
+each proposal, its evidence and its result. No change reaches the live agents without approval.
 
 ## Build order
 
@@ -58,9 +90,12 @@ Cron expressions use New York time, so they stay correct whatever your clock doe
 export QODER_PAT=...                 # Qoder console > Settings > Personal Access Tokens
 export MOOMOO_MCP_URL=...            # from the competition handbook or workshop
 export MOOMOO_MCP_TOKEN=...          # only if the MCP needs a bearer token
-export TELEGRAM_BOT_TOKEN=...        # same bot as the relay
-export TELEGRAM_CHAT_ID=...
+export TELEGRAM_BOT_TOKEN=...        # optional: from @BotFather
+export TELEGRAM_CHAT_ID=...          # optional: your chat id, after you message the bot once
 ```
+
+If a Moomoo MCP vault already exists in your Qoder account, reuse it instead of setting
+`MOOMOO_MCP_TOKEN`: write `{"vault": "vault_..."}` to `ids.json` before the first run.
 
 Check which model names your account has (`GET /api/v1/cloud/models`) and override
 `MODEL_LEAD` / `MODEL_WORKER` if `ultimate` and `auto` are not both listed.
@@ -85,9 +120,7 @@ python3 - <<'PY'
 import json, os, requests
 ids = json.load(open("ids.json")); H = {"Authorization": "Bearer " + os.environ["QODER_PAT"]}
 B = "https://api.qoder.com/api/v1/cloud"
-env = {"DESK_HOME": "/data/.qoder/awareness/desk",
-       "TELEGRAM_BOT_TOKEN": os.environ.get("TELEGRAM_BOT_TOKEN", ""),
-       "TELEGRAM_CHAT_ID": os.environ.get("TELEGRAM_CHAT_ID", "")}
+env = {"DESK_HOME": "/mnt/memory/trading-desk-state/desk"}
 s = requests.post(B + "/sessions", headers=H, json={
     "agent": {"id": ids["agent:trader"], "type": "agent"}, "environment_id": ids["environment"],
     "title": "Preflight", "vault_ids": [ids["vault"]] if "vault" in ids else [],
@@ -104,28 +137,19 @@ Watch it in the Qoder console. Then run it a second time in a new session. It pa
 
 - the agent lists the Moomoo tools and reads the paper account at about US$100,000;
 - the second run reports the marker file written by the first (state persists across sessions);
-- you receive "Desk preflight complete" on Telegram;
 - the session never stops to ask for tool approval.
 
-### 4. Lock down the order tools
+### 4. Order-tool lockdown (already in `setup.py`)
 
-Take the tool names from `capabilities.json` in the preflight output and push them:
+The Moomoo MCP server exposes paper tools (`sim_trade_*`), live-account tools (`trading_order_*`)
+and crypto tools side by side. `setup.py` hard-codes the split:
 
-```bash
-export MOOMOO_TOOLS="all,tool,names,comma,separated"
-export MOOMOO_ORDER_TOOLS="the,place,modify,cancel,ones"
-python3 setup.py --update
-```
+- `SIM_ORDER_TOOLS` (paper place, modify, cancel): enabled for the trader, disabled for everyone else.
+- `BLOCKED_TOOLS` (live orders, crypto orders, watchlist edits): disabled for every agent.
 
-This sets the order tools to `always_deny` for desk-lead, both scouts and the reviewer, and
-`always_allow` for the trader and concierge.
+If the server adds or renames an order tool, edit those two lists and run `python3 setup.py --update`.
 
-### 5. Point the Telegram relay at the concierge
-
-Deploy the relay in `relay/` if you have not already, then set `QODER_SESSION_ID` on it to `session:concierge` from `ids.json`.
-Send `/status` to check.
-
-### 6. First trading run
+### 5. First trading run
 
 `desk-morning` fires at 22:50 Singapore time. Watch the first one, then check credits used.
 
@@ -160,4 +184,5 @@ and run `setup.py --update`.
 ## Changing risk limits
 
 Edit `skills/risk-gate/risk_limits.json`, upload a new skill version, and note the change and the
-reason in your deck. The agents never change limits themselves.
+reason in your deck. The agents never change limits themselves. `calendar_overlays` blocks new
+entries on 25 and 27 November and halves the gross cap on those dates; do not remove it.
